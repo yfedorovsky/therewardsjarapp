@@ -95,16 +95,17 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-6 pb-6">
+    <div className="flex min-h-full flex-col gap-5 pb-6">
       {/* Header */}
-      <div className="px-5 pt-4">
-        <h1 className="text-2xl font-bold text-text">Settings</h1>
+      <div className="px-5 pt-5 pb-1 text-center">
+        <h1 className="font-bold" style={{ fontSize: '1.8rem', color: '#9B59B6' }}>Settings</h1>
+        <p className="text-text-muted font-medium" style={{ fontSize: '0.95rem' }}>Make it your way!</p>
       </div>
 
       {/* KIDS section */}
       <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Kids</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
+        <h2 className="mb-2 font-bold" style={{ fontSize: '1.1rem', color: '#9B59B6' }}>Kids</h2>
+        <div className="overflow-hidden rounded-3xl bg-surface" style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}>
           {kids.map((kid, i) => (
             <div
               key={kid.id}
@@ -113,12 +114,12 @@ export default function SettingsPage() {
               }`}
             >
               <div
-                className="flex h-9 w-9 items-center justify-center rounded-full text-lg"
-                style={{ backgroundColor: kid.color + '20' }}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-xl shadow-sm"
+                style={{ backgroundColor: kid.color + '30' }}
               >
                 {kid.avatar}
               </div>
-              <span className="flex-1 text-sm font-semibold text-text">{kid.name}</span>
+              <span className="flex-1 font-semibold text-text" style={{ fontSize: '1rem' }}>{kid.name}</span>
               <button
                 onClick={() => { setEditKid(kid); setShowEditKid(true); }}
                 className="p-1.5 text-text-muted transition-colors active:text-primary"
@@ -137,7 +138,8 @@ export default function SettingsPage() {
           ))}
           <button
             onClick={handleAddKid}
-            className="flex w-full items-center justify-center gap-1.5 border-t border-border py-3 text-sm font-bold text-primary"
+            className="flex w-full items-center justify-center gap-1.5 border-t border-border py-3 font-bold"
+            style={{ color: '#9B59B6', fontSize: '0.95rem' }}
           >
             + Add Kid
           </button>
@@ -146,20 +148,26 @@ export default function SettingsPage() {
 
       {/* MANAGE section */}
       <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Manage</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
+        <h2 className="mb-2 font-bold" style={{ fontSize: '1.1rem', color: '#9B59B6' }}>Manage</h2>
+        <div className="overflow-hidden rounded-3xl bg-surface" style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}>
           <button
             onClick={() => setShowTasks(true)}
-            className="flex w-full items-center justify-between border-b border-border px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 border-b border-border px-5 py-4 text-left"
           >
-            <span className="text-sm font-semibold text-text">Tasks</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#E8F5E9' }}>
+              <span style={{ fontSize: '1.2rem' }}>✅</span>
+            </div>
+            <span className="flex-1 font-semibold text-text" style={{ fontSize: '1rem' }}>Tasks</span>
             <ChevronRight size={18} className="text-text-light" />
           </button>
           <button
             onClick={() => setShowRewards(true)}
-            className="flex w-full items-center justify-between px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 px-5 py-4 text-left"
           >
-            <span className="text-sm font-semibold text-text">Rewards</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#FFF3E0' }}>
+              <span style={{ fontSize: '1.2rem' }}>🎁</span>
+            </div>
+            <span className="flex-1 font-semibold text-text" style={{ fontSize: '1rem' }}>Rewards</span>
             <ChevronRight size={18} className="text-text-light" />
           </button>
         </div>
@@ -167,24 +175,29 @@ export default function SettingsPage() {
 
       {/* PREFERENCES section */}
       <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Preferences</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
+        <h2 className="mb-2 font-bold" style={{ fontSize: '1.1rem', color: '#9B59B6' }}>Preferences</h2>
+        <div className="overflow-hidden rounded-3xl bg-surface" style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}>
           <button
             onClick={toggleSound}
-            className="flex w-full items-center gap-3 px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 px-5 py-4 text-left"
           >
-            {soundOn ? (
-              <Volume2 size={18} className="text-primary" />
-            ) : (
-              <VolumeX size={18} className="text-text-muted" />
-            )}
-            <span className="flex-1 text-sm font-semibold text-text">Sound Effects</span>
+            <div
+              className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0"
+              style={{ backgroundColor: '#9B59B620' }}
+            >
+              {soundOn ? (
+                <Volume2 size={22} color="#9B59B6" />
+              ) : (
+                <VolumeX size={22} color="#9CA3AF" />
+              )}
+            </div>
+            <span className="flex-1 font-semibold text-text" style={{ fontSize: '1rem' }}>Sound Effects</span>
             <div
               className="flex h-7 w-12 items-center rounded-full px-0.5 transition-colors duration-200"
-              style={{ backgroundColor: soundOn ? '#7C5CFC' : '#E8E6E1' }}
+              style={{ backgroundColor: soundOn ? '#9B59B6' : '#E8E0F5' }}
             >
               <div
-                className="h-6 w-6 rounded-full bg-white transition-transform duration-200"
+                className="h-6 w-6 rounded-full bg-white transition-transform duration-200 shadow-sm"
                 style={{ transform: soundOn ? 'translateX(20px)' : 'translateX(0)' }}
               />
             </div>
@@ -194,28 +207,34 @@ export default function SettingsPage() {
 
       {/* DATA section */}
       <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Data</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
+        <h2 className="mb-2 font-bold" style={{ fontSize: '1.1rem', color: '#9B59B6' }}>Data</h2>
+        <div className="overflow-hidden rounded-3xl bg-surface" style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}>
           <button
             onClick={handleExport}
-            className="flex w-full items-center gap-3 border-b border-border px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 border-b border-border px-5 py-4 text-left"
           >
-            <Download size={18} className="text-text-muted" />
-            <span className="text-sm font-semibold text-text">Export Data</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#E3F2FD' }}>
+              <Download size={20} color="#4F8EF7" />
+            </div>
+            <span className="font-semibold text-text" style={{ fontSize: '1rem' }}>Export Data</span>
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center gap-3 border-b border-border px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 border-b border-border px-5 py-4 text-left"
           >
-            <Upload size={18} className="text-text-muted" />
-            <span className="text-sm font-semibold text-text">Import Data</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#E8F5E9' }}>
+              <Upload size={20} color="#34D399" />
+            </div>
+            <span className="font-semibold text-text" style={{ fontSize: '1rem' }}>Import Data</span>
           </button>
           <button
             onClick={() => setShowReset(true)}
-            className="flex w-full items-center gap-3 px-5 py-3 text-left"
+            className="flex w-full items-center gap-4 px-5 py-4 text-left"
           >
-            <RotateCcw size={18} className="text-danger" />
-            <span className="text-sm font-semibold text-danger">Reset All Data</span>
+            <div className="flex h-11 w-11 items-center justify-center rounded-full flex-shrink-0" style={{ backgroundColor: '#FFEBEE' }}>
+              <RotateCcw size={20} color="#F87171" />
+            </div>
+            <span className="font-semibold text-danger" style={{ fontSize: '1rem' }}>Reset All Data</span>
           </button>
         </div>
         <input
@@ -229,12 +248,12 @@ export default function SettingsPage() {
 
       {/* ABOUT section */}
       <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">About</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface px-4 py-4" style={{ boxShadow: 'var(--shadow-card)' }}>
-          <p className="text-sm font-bold text-text">Reward Jar</p>
-          <p className="text-xs text-text-muted">Version 1.0.0</p>
-          <p className="mt-2 text-xs text-text-light">
-            Made with {'\u2764\u{FE0F}'} for families
+        <h2 className="mb-2 font-bold" style={{ fontSize: '1.1rem', color: '#9B59B6' }}>About</h2>
+        <div className="overflow-hidden rounded-3xl bg-surface px-5 py-4" style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}>
+          <p className="font-bold text-text" style={{ fontSize: '1rem' }}>Reward Jar</p>
+          <p className="text-text-muted" style={{ fontSize: '0.85rem' }}>Version 1.0.0</p>
+          <p className="mt-1 text-text-light" style={{ fontSize: '0.8rem' }}>
+            Made with ❤️ for families
           </p>
         </div>
       </section>

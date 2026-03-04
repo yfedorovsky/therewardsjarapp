@@ -42,30 +42,36 @@ export default function ActivityFeed({ kidId }: ActivityFeedProps) {
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       {items.map((item, i) => (
         <motion.div
           key={item.id}
           initial={{ opacity: 0, x: -12 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: Math.min(i * 0.03, 0.5), duration: 0.2 }}
-          className="flex items-center gap-3 rounded-xl px-3 py-2.5"
+          className="flex items-center gap-3 rounded-3xl bg-surface px-4 py-3"
+          style={{ border: '2px solid #E8E0F5' }}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-bg text-base">
+          <div
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl"
+            style={{ backgroundColor: item.points > 0 ? '#F3E8FF' : '#FFEBEE' }}
+          >
             {item.icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="truncate text-sm font-semibold text-text">
+            <p className="truncate font-semibold text-text" style={{ fontSize: '0.95rem' }}>
               {item.description}
             </p>
-            <p className="text-xs text-text-light">{timeAgo(item.timestamp)}</p>
+            <p className="text-text-light" style={{ fontSize: '0.75rem' }}>{timeAgo(item.timestamp)}</p>
           </div>
           <span
-            className={`shrink-0 text-sm font-extrabold ${
-              item.points > 0 ? 'text-success' : 'text-danger'
-            }`}
+            className="shrink-0 font-bold"
+            style={{
+              fontSize: '0.95rem',
+              color: item.points > 0 ? '#34D399' : '#F87171',
+            }}
           >
-            {item.points > 0 ? '+' : ''}{item.points} {'\u2B50'}
+            {item.points > 0 ? '+' : ''}{item.points} ⭐
           </span>
         </motion.div>
       ))}
@@ -73,7 +79,8 @@ export default function ActivityFeed({ kidId }: ActivityFeedProps) {
       {hasMore && (
         <button
           onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-          className="mt-2 self-center rounded-full border border-border px-5 py-2 text-xs font-semibold text-text-muted transition-colors active:bg-bg"
+          className="mt-2 self-center rounded-full px-5 py-2 font-semibold transition-colors active:opacity-80"
+          style={{ border: '2px solid #E8E0F5', color: '#9B59B6', fontSize: '0.85rem' }}
         >
           Load more
         </button>

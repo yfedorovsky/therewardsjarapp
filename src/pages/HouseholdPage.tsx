@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { Users } from 'lucide-react';
 import KidOverviewCard from '@/components/household/KidOverviewCard';
 import ActivityFeed from '@/components/household/ActivityFeed';
 import { useKids } from '@/hooks/useKids';
@@ -9,8 +10,15 @@ export default function HouseholdPage() {
   return (
     <div className="flex min-h-full flex-col pb-2">
       {/* Header */}
-      <div className="px-5 pt-4 pb-3">
-        <h1 className="text-2xl font-bold text-text">Family</h1>
+      <div className="px-5 pt-5 pb-4 text-center">
+        <div
+          className="w-16 h-16 mx-auto mb-3 rounded-full flex items-center justify-center shadow-md"
+          style={{ backgroundColor: '#F3E8FF' }}
+        >
+          <Users size={34} color="#9B59B6" strokeWidth={2.5} />
+        </div>
+        <h1 className="font-bold" style={{ fontSize: '1.8rem', color: '#9B59B6' }}>Our Family</h1>
+        <p className="text-text-muted font-medium" style={{ fontSize: '0.95rem' }}>Everyone working together!</p>
       </div>
 
       {/* Kid overview cards */}
@@ -34,9 +42,9 @@ export default function HouseholdPage() {
 
       {/* Activity feed */}
       <div className="mt-5 px-5">
-        <h2 className="mb-2 text-base font-bold text-text">Recent Activity</h2>
+        <h2 className="mb-3 font-bold" style={{ fontSize: '1.2rem', color: '#9B59B6' }}>Recent Activity</h2>
       </div>
-      <div className="flex-1 px-2">
+      <div className="flex-1 px-3">
         <ActivityFeed kidId={selectedKid?.id ?? null} />
       </div>
     </div>

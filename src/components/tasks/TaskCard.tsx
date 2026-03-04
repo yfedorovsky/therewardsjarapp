@@ -15,36 +15,35 @@ export default function TaskCard({ task, subtitle, onTap }: TaskCardProps) {
         hapticMedium();
         onTap();
       }}
-      whileTap={{ scale: 0.98 }}
+      whileTap={{ scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-      className="flex w-full items-center gap-0 overflow-hidden rounded-2xl bg-surface text-left"
-      style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
+      className="flex w-full items-center gap-4 rounded-3xl bg-surface p-4 text-left"
+      style={{
+        boxShadow: '0 2px 8px rgba(155, 89, 182, 0.08)',
+        border: '2px solid #E8E0F5',
+      }}
     >
-      {/* Left accent bar */}
+      {/* Icon */}
       <div
-        className="w-1 self-stretch rounded-r-full"
-        style={{ backgroundColor: task.category === 'personal' ? '#A78BFA' : '#7C5CFC' }}
-      />
+        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-2xl"
+        style={{ backgroundColor: '#F3E8FF' }}
+      >
+        {task.icon}
+      </div>
 
-      <div className="flex flex-1 items-center gap-3 py-3 pl-3 pr-4">
-        {/* Icon */}
-        <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg"
-          style={{ backgroundColor: '#F3F0FF' }}
-        >
-          {task.icon}
-        </div>
+      {/* Title + subtitle */}
+      <div className="flex-1 min-w-0">
+        <p className="truncate font-semibold text-text" style={{ fontSize: '1.05rem' }}>{task.title}</p>
+        <p className="text-xs text-text-muted mt-0.5">{subtitle}</p>
+      </div>
 
-        {/* Title + subtitle */}
-        <div className="flex-1 min-w-0">
-          <p className="truncate text-sm font-bold text-text">{task.title}</p>
-          <p className="text-xs text-text-muted">{subtitle}</p>
-        </div>
-
-        {/* Points pill */}
-        <div className="shrink-0 rounded-full bg-gold/30 px-3 py-1">
-          <span className="text-sm font-extrabold text-amber-800">+{task.points}</span>
-        </div>
+      {/* Points pill */}
+      <div
+        className="shrink-0 rounded-full px-3 py-1.5 flex items-center gap-1"
+        style={{ backgroundColor: '#FFF9E0' }}
+      >
+        <span style={{ fontSize: '0.75rem' }}>⭐</span>
+        <span className="font-bold" style={{ color: '#B8860B', fontSize: '0.9rem' }}>+{task.points}</span>
       </div>
     </motion.button>
   );

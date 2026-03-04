@@ -14,20 +14,20 @@ export default function KidOverviewCard({ kid, isSelected, onTap }: KidOverviewC
   return (
     <button
       onClick={onTap}
-      className={`flex w-full flex-col items-center gap-1.5 rounded-2xl bg-surface px-4 py-4 transition-all duration-150 active:scale-[0.97] ${
+      className={`flex w-full flex-col items-center gap-2 rounded-3xl bg-surface px-4 py-5 transition-all duration-150 active:scale-[0.97] ${
         isSelected ? 'ring-2 ring-primary' : ''
       }`}
-      style={{ boxShadow: 'var(--shadow-card)' }}
+      style={{ boxShadow: 'var(--shadow-card)', border: '2px solid #E8E0F5' }}
     >
       <div
-        className="flex h-12 w-12 items-center justify-center rounded-full text-2xl"
-        style={{ backgroundColor: kid.color + '20' }}
+        className="flex h-16 w-16 items-center justify-center rounded-full text-3xl shadow-md"
+        style={{ backgroundColor: kid.color + '30' }}
       >
         {kid.avatar}
       </div>
-      <span className="text-sm font-bold text-text">{kid.name}</span>
-      <span className="text-sm font-extrabold text-amber-600">
-        {balance} {'\u2B50'}
+      <span className="font-bold text-text" style={{ fontSize: '1rem' }}>{kid.name}</span>
+      <span className="font-bold" style={{ color: '#9B59B6', fontSize: '1rem' }}>
+        {balance} ⭐
       </span>
     </button>
   );

@@ -13,13 +13,14 @@ export default function JarPage() {
   const { selectedKid, balance, refreshBalance } = useKids();
   const [modalOpen, setModalOpen] = useState(false);
   const [jarGlowing, setJarGlowing] = useState(false);
+  const [isNegative, setIsNegative] = useState(false);
   const [flyingCoins, setFlyingCoins] = useState<FlyingCoinData[]>([]);
   const jarRef = useRef<HTMLDivElement>(null);
 
   const handleAddPoints = useCallback(async (points: number, origin?: CoinOrigin) => {
     if (!selectedKid) return;
 
-    if (origin && jarRef.current) {
+    if (origin && jarRef.current && points > 0) {
       const jarRect = jarRef.current.getBoundingClientRect();
       const endX = jarRect.left + jarRect.width / 2;
       const endY = jarRect.top + jarRect.height * 0.2;
@@ -48,23 +49,28 @@ export default function JarPage() {
 
   return (
     <div className="relative flex min-h-full flex-col">
-      {/* Ambient background sparkles */}
       <BackgroundSparkles />
-
       <TopBar />
 
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-6 pb-4">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-4">
         <div ref={jarRef}>
-          <CoinJar points={balance} kidName={selectedKid.name} glowing={jarGlowing} />
+          <CoinJar
+            points={balance}
+            kidName={selectedKid.name}
+            kidColor={selectedKid.color}
+            glowing={jarGlowing}
+            isNegative={isNegative}
+          />
         </div>
         <QuickAddCoins
           onAdd={handleAddPoints}
           onCustom={() => setModalOpen(true)}
           onDragStateChange={setJarGlowing}
+          isNegative={isNegative}
+          onToggleNegative={() => setIsNegative((v) => !v)}
         />
       </div>
 
-      {/* Flying coin overlay */}
       <FlyingCoin coins={flyingCoins} onComplete={handleCoinLanded} />
 
       <CustomAmountModal
