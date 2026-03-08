@@ -33,7 +33,7 @@
   --shadow-nav: 0 -1px 3px rgba(155, 89, 182, 0.08);
 
   /* Font */
-  --font-sans: 'Fredoka', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Poppins', system-ui, -apple-system, sans-serif;
 }
 
 html, body, #root {
@@ -107,13 +107,13 @@ button {
   animation: jar-glow-pulse 1s ease-in-out infinite;
 }
 
-/* Background sparkle twinkle */
+/* Background sparkle twinkle + drift */
 @keyframes sparkle-twinkle {
-  0%, 100% { opacity: var(--sparkle-min, 0.2); transform: scale(0.8); }
-  50% { opacity: var(--sparkle-max, 0.8); transform: scale(1.1); }
+  0%, 100% { opacity: var(--sparkle-min, 0.15); transform: scale(0.8) translateY(0px); }
+  50% { opacity: var(--sparkle-max, 0.6); transform: scale(1.1) translateY(var(--sparkle-drift, -4px)); }
 }
 .sparkle-particle {
-  animation: sparkle-twinkle var(--sparkle-dur, 3s) ease-in-out infinite;
+  animation: sparkle-twinkle var(--sparkle-dur, 6s) ease-in-out infinite;
   animation-delay: var(--sparkle-delay, 0s);
 }
 

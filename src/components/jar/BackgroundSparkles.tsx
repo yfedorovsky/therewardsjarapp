@@ -1,34 +1,24 @@
 import { useMemo } from 'react';
 
-const SPARKLE_COUNT = 10;
-
-interface SparkleData {
-  id: number;
-  x: number;
-  y: number;
-  size: number;
-  dur: number;
-  delay: number;
-  minOpacity: number;
-  maxOpacity: number;
-}
+const SPARKLE_COUNT = 12;
 
 export default function BackgroundSparkles() {
-  const sparkles = useMemo<SparkleData[]>(() => {
+  const sparkles = useMemo(() => {
     return Array.from({ length: SPARKLE_COUNT }, (_, i) => {
-      // Deterministic but varied positioning
-      const seed1 = ((i * 137 + 73) % 100) / 100;
-      const seed2 = ((i * 251 + 41) % 100) / 100;
-      const seed3 = ((i * 89 + 17) % 100) / 100;
+      const s1 = ((i * 137 + 73) % 100) / 100;
+      const s2 = ((i * 251 + 41) % 100) / 100;
+      const s3 = ((i * 89 + 17) % 100) / 100;
+      const s4 = ((i * 167 + 53) % 100) / 100;
       return {
         id: i,
-        x: 5 + seed1 * 90, // 5-95% of width
-        y: 5 + seed2 * 90, // 5-95% of height
-        size: 2 + seed3 * 2, // 2-4px
-        dur: 2 + seed3 * 2, // 2-4s cycle
-        delay: seed1 * 3, // stagger
-        minOpacity: 0.15 + seed2 * 0.1,
-        maxOpacity: 0.5 + seed3 * 0.3,
+        x: 4 + s1 * 92,
+        y: 4 + s2 * 92,
+        size: 2.5 + s3 * 2.5,
+        dur: 4 + s3 * 4,     // 4–8s cycle
+        delay: s1 * 5,
+        drift: -3 - s4 * 5,  // -3 to -8px upward drift
+        minOpacity: 0.1 + s2 * 0.1,
+        maxOpacity: 0.35 + s3 * 0.3,
       };
     });
   }, []);
@@ -42,15 +32,13 @@ export default function BackgroundSparkles() {
           style={{
             left: `${s.x}%`,
             top: `${s.y}%`,
-            width: s.size,
-            height: s.size,
             '--sparkle-dur': `${s.dur}s`,
             '--sparkle-delay': `${s.delay}s`,
             '--sparkle-min': `${s.minOpacity}`,
             '--sparkle-max': `${s.maxOpacity}`,
+            '--sparkle-drift': `${s.drift}px`,
           } as React.CSSProperties}
         >
-          {/* 4-pointed star shape via SVG */}
           <svg
             viewBox="0 0 10 10"
             width={s.size * 3}
