@@ -96,18 +96,37 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
         return;
       }
 
+      // Throw the stars. Bigger amounts go in as a handful, one after another,
+      // each carrying a share of the total so the counter climbs as they land.
       const jar = jarRef.current?.getBoundingClientRect();
-      if (origin && jar) {
+      if (jar) {
+        const from = origin ?? {
+          x: window.innerWidth / 2,
+          y: window.innerHeight - 150,
+          color: points < 0 ? '#F4513B' : '#FFD966',
+          border: points < 0 ? '#B8261C' : '#D4B44A',
+        };
+        const count = points < 0 ? 1 : Math.min(6, Math.max(1, Math.round(points / 5)));
+        const share = Math.trunc(points / count);
+        const extra = points - share * count;
         setFlyingCoins((prev) => [
           ...prev,
-          {
-            id: nextCoinId++,
-            startX: origin.x,
-            startY: origin.y,
-            endX: jar.left + jar.width / 2,
-            endY: jar.top + jar.height * 0.12,
-            value: points,
-          },
+          ...Array.from({ length: count }, (_, i): FlyingCoinData => {
+            const offset = i - (count - 1) / 2;
+            return {
+              id: nextCoinId++,
+              startX: from.x + offset * 6,
+              startY: from.y,
+              endX: jar.left + jar.width / 2 + offset * 8,
+              endY: jar.top + jar.height * 0.12,
+              value: share + (i < extra ? 1 : 0),
+              color: from.color,
+              border: from.border,
+              delay: i * 0.075,
+              lift: 58 + (i % 3) * 18,
+              spin: (i % 2 === 0 ? 1 : -1) * 300,
+            };
+          }),
         ]);
         playCoinArc();
       }

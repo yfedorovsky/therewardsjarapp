@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { motion, useAnimate } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useAnimate, useMotionValue } from 'framer-motion';
 import { hapticHeavy, hapticMedium } from '@/lib/haptics';
 import { playCoinDrop, playStarsRemoved } from '@/lib/sounds';
 
@@ -13,7 +13,17 @@ const COIN_PALETTE = [
 ];
 
 const SPARKLE_COLORS = ['#FFD966', '#FFFFFF', '#FFE082', '#FFC107'];
-const SPARKLE_ANGLES = [-8, 55, 118, 186, 240, 305];
+const SPARKLE_ANGLES = [-8, 38, 82, 128, 172, 216, 262, 308];
+/** Where stars fly off to when they are taken out of the jar: [x, peak y]. */
+const ESCAPE_PATHS = [
+  [-58, -64],
+  [-22, -84],
+  [24, -80],
+  [60, -58],
+];
+const STAR_PATH = 'M10 1 L12.5 7.2 L19 7.8 L14 12.2 L15.5 18.6 L10 15.2 L4.5 18.6 L6 12.2 L1 7.8 L7.5 7.2 Z';
+/** Changes this close together are shown as one running total. */
+const COMBO_WINDOW_MS = 1100;
 
 /** Balance at which the jar looks full. */
 const FULL_JAR = 500;
@@ -105,11 +115,14 @@ const RED_GLOW = '0 0 34px 10px rgba(255, 64, 88, 0.85), inset 0 0 34px rgba(255
 export default function CoinJar({ points, glowing = false, sad = false }: CoinJarProps) {
   const count = coinCountFor(points);
   const coins = useMemo(() => generateCoins(count), [count]);
-  const [jarRef, animate] = useAnimate<HTMLDivElement>();
+  // The animation scope is the whole component, so selectors can reach the
+  // popup and glow layers as well as the jar itself.
+  const [scopeRef, animate] = useAnimate<HTMLDivElement>();
+  const jarRef = useRef<HTMLDivElement>(null);
 
   // Derived during render from the previous props: which coins are new (they
   // get the drop-in animation) and how many times stars have been added.
-  const [seen, setSeen] = useState({ points, count, firstNewCoin: count, bursts: 0, losses: 0 });
+  const [seen, setSeen] = useState({ points, count, firstNewCoin: count, bursts: 0, losses: 0, delta: 0 });
   if (seen.points !== points) {
     setSeen({
       points,
@@ -117,48 +130,105 @@ export default function CoinJar({ points, glowing = false, sad = false }: CoinJa
       firstNewCoin: count > seen.count ? seen.count : count,
       bursts: points > seen.points ? seen.bursts + 1 : seen.bursts,
       losses: points < seen.points ? seen.losses + 1 : seen.losses,
+      delta: points - seen.points,
     });
   }
-  const { firstNewCoin, bursts, losses } = seen;
+  const { firstNewCoin, bursts, losses, delta } = seen;
+
+  // The "+15" / "−5" that pops above the lid. A run of landings adds up.
+  const popupText = useMotionValue('');
+  const popupColor = useMotionValue('#FFE27A');
+  const combo = useRef({ total: 0, hits: 0, timer: 0 });
+  useEffect(() => {
+    const run = combo.current;
+    return () => window.clearTimeout(run.timer);
+  }, []);
 
   useEffect(() => {
-    if (bursts === 0) return;
-    hapticHeavy();
-    playCoinDrop();
-    const jiggle = animate(
-      jarRef.current,
-      { rotate: [0, -1.5, 1.5, -1, 0.5, 0] },
-      { duration: 0.35, ease: 'easeInOut' },
+    if (bursts + losses === 0) return;
+
+    // Running total for the popup.
+    const run = combo.current;
+    const continuing = run.total !== 0 && Math.sign(run.total) === Math.sign(delta);
+    run.total = continuing ? run.total + delta : delta;
+    run.hits = continuing ? run.hits + 1 : 1;
+    window.clearTimeout(run.timer);
+    popupText.set(`${run.total > 0 ? '+' : '\u2212'}${Math.abs(run.total)}`);
+    popupColor.set(run.total > 0 ? '#FFE27A' : '#FF9AA8');
+    const pop = animate(
+      '[data-change-popup]',
+      { opacity: 1, y: [8, 0], scale: [0.8, 1.15, 1] },
+      { duration: 0.24, ease: 'easeOut' },
     );
-    return () => jiggle.stop();
-  }, [bursts, animate, jarRef]);
+    run.timer = window.setTimeout(() => {
+      run.total = 0;
+      run.hits = 0;
+      animate('[data-change-popup]', { opacity: 0, y: -16 }, { duration: 0.3, ease: 'easeIn' });
+    }, COMBO_WINDOW_MS);
 
-  // Stars taken away: the jar shakes its head and flashes red.
-  useEffect(() => {
-    if (losses === 0) return;
-    hapticMedium();
-    playStarsRemoved();
-    const shake = animate(jarRef.current, { x: [0, -7, 7, -5, 5, -2, 0] }, { duration: 0.42, ease: 'easeInOut' });
-    const flash = animate('[data-red-flash]', { opacity: [0, 1, 0] }, { duration: 0.6, ease: 'easeOut' });
+    const jar = jarRef.current;
+    if (!jar) return;
+    let reaction;
+    if (delta > 0) {
+      // A star landed: clink, and the jar squashes and rocks on its base.
+      hapticHeavy();
+      playCoinDrop(run.hits - 1);
+      reaction = animate(
+        jar,
+        { rotate: [0, -1.6, 1.6, -1, 0.5, 0], scaleY: [1, 0.972, 1.014, 1], scaleX: [1, 1.018, 0.994, 1] },
+        { duration: 0.36, ease: 'easeInOut' },
+      );
+    } else {
+      // Stars taken away: the jar shakes its head and flashes red.
+      hapticMedium();
+      playStarsRemoved();
+      reaction = animate(jar, { x: [0, -7, 7, -5, 5, -2, 0] }, { duration: 0.42, ease: 'easeInOut' });
+      animate('[data-red-flash]', { opacity: [0, 1, 0] }, { duration: 0.6, ease: 'easeOut' });
+    }
+
     return () => {
-      shake.stop();
-      flash.stop();
+      pop.stop();
+      reaction.stop();
     };
-  }, [losses, animate, jarRef]);
+  }, [bursts, losses, delta, animate, popupText, popupColor]);
 
   return (
-    <div className="relative">
-      {/* Sparkle burst, replayed each time stars land */}
+    <div ref={scopeRef} className="relative">
+      {/* Running total of what just changed */}
+      <motion.div
+        data-change-popup
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-9 z-20 text-center text-[28px] leading-none font-extrabold opacity-0"
+        style={{ color: popupColor, textShadow: '0 2px 10px rgba(0,0,0,0.3)' }}
+      >
+        {popupText}
+      </motion.div>
+
+      {/* A star landed: a ring ripples out of the mouth and sparkles scatter */}
       {bursts > 0 && (
         <div className="pointer-events-none absolute inset-x-0 top-[12%] z-10 flex justify-center" aria-hidden="true">
+          <motion.div
+            key={`ring-${bursts}`}
+            initial={{ opacity: 0.85, scale: 0.35 }}
+            animate={{ opacity: 0, scale: 1.7 }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
+            className="absolute -top-5 h-10 w-24 rounded-[50%] border-2 border-gold"
+          />
           {SPARKLE_ANGLES.map((angle, i) => {
             const rad = (angle * Math.PI) / 180;
+            const reach = i % 2 === 0 ? 66 : 46;
             return (
               <motion.div
                 key={`${bursts}-${i}`}
-                initial={{ opacity: 1, scale: 0.3, x: 0, y: 0 }}
-                animate={{ opacity: 0, scale: 1.6, x: Math.cos(rad) * 60, y: Math.sin(rad) * 60 - 10 }}
-                transition={{ duration: 0.55, ease: 'easeOut' }}
+                initial={{ opacity: 1, scale: 0.3, x: 0, y: 0, rotate: 0 }}
+                animate={{
+                  opacity: 0,
+                  scale: i % 2 === 0 ? 1.7 : 1.1,
+                  x: Math.cos(rad) * reach,
+                  y: Math.sin(rad) * reach - 10,
+                  rotate: 90,
+                }}
+                transition={{ duration: 0.6, ease: 'easeOut' }}
                 className="absolute"
               >
                 <svg viewBox="0 0 10 10" width="12" height="12">
@@ -173,7 +243,32 @@ export default function CoinJar({ points, glowing = false, sad = false }: CoinJa
         </div>
       )}
 
-      <div ref={jarRef} className="relative">
+      {/* Stars taken away: a few hop out of the mouth and fall away */}
+      {losses > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 top-[10%] z-10 flex justify-center" aria-hidden="true">
+          {ESCAPE_PATHS.map(([x, peak], i) => (
+            <motion.div
+              key={`${losses}-${i}`}
+              initial={{ opacity: 0, x: 0, y: 0, scale: 0.5, rotate: 0 }}
+              animate={{
+                opacity: [0, 1, 1, 0],
+                x: [0, x * 0.55, x, x * 1.25],
+                y: [0, peak, peak * 0.55, 26],
+                scale: [0.5, 1, 0.9, 0.6],
+                rotate: x > 0 ? 200 : -200,
+              }}
+              transition={{ duration: 0.75, ease: 'easeOut', delay: i * 0.04 }}
+              className="absolute"
+            >
+              <svg viewBox="0 0 20 20" width="18" height="18">
+                <path d={STAR_PATH} fill="#FFB3BE" stroke="#FF6B81" strokeWidth="1" />
+              </svg>
+            </motion.div>
+          ))}
+        </div>
+      )}
+
+      <div ref={jarRef} className="relative origin-bottom">
         {/* Red glow layers. Their shadows are painted once; only opacity
             animates, which the GPU handles without repainting. */}
         <div

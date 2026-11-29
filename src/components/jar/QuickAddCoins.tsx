@@ -11,6 +11,9 @@ export interface CoinOrigin {
   /** Viewport coordinates the coin should fly from. */
   x: number;
   y: number;
+  /** Colours of the coin that was thrown. */
+  color: string;
+  border: string;
 }
 
 interface QuickAddCoinsProps {
@@ -99,22 +102,25 @@ export default function QuickAddCoins({
     if (sideways && farEnough) switchMode(x < 0 ? 'remove' : 'add');
   };
 
-  const fire = (value: number, origin: CoinOrigin) => {
+  type Coin = (typeof COIN_DENOMINATIONS)[number];
+
+  const fire = (coin: Coin, x: number, y: number) => {
     hapticMedium();
     if (removing) playSadTap();
     else playCoinTap();
-    onCoin(removing ? -value : value, origin);
+    const colors = removing ? SAD_COIN : coin;
+    onCoin(removing ? -coin.value : coin.value, { x, y, color: colors.color, border: colors.border });
   };
 
-  const handleClick = (value: number, button: HTMLButtonElement) => {
+  const handleClick = (coin: Coin, button: HTMLButtonElement) => {
     if (dragged.current) return;
     const rect = (button.firstElementChild ?? button).getBoundingClientRect();
-    fire(value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    fire(coin, rect.left + rect.width / 2, rect.top + rect.height / 2);
   };
 
-  const handleDragEnd = (value: number, info: PanInfo) => {
+  const handleDragEnd = (coin: Coin, info: PanInfo) => {
     onDragStateChange(false);
-    if (isOverJar(info.point.x, info.point.y)) fire(value, info.point);
+    if (isOverJar(info.point.x, info.point.y)) fire(coin, info.point.x, info.point.y);
   };
 
   return (
@@ -160,8 +166,8 @@ export default function QuickAddCoins({
                   dragged.current = true;
                   onDragStateChange(true);
                 }}
-                onDragEnd={(_, info) => handleDragEnd(coin.value, info)}
-                onClick={(e) => handleClick(coin.value, e.currentTarget)}
+                onDragEnd={(_, info) => handleDragEnd(coin, info)}
+                onClick={(e) => handleClick(coin, e.currentTarget)}
                 className={`relative flex w-[68px] touch-none flex-col items-center rounded-2xl select-none ${
                   unaffordable ? 'opacity-40' : ''
                 }`}

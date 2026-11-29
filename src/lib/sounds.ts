@@ -95,10 +95,14 @@ export function playCoinTap(): void {
   playTone(880, 120, 'sine', 0.35);
 }
 
-/** Satisfying "clink" — when a coin lands in the jar */
-export function playCoinDrop(): void {
-  playTone(1200, 150, 'sine', 0.3);
-  playTone(800, 180, 'triangle', 0.25, 0.015);
+/**
+ * Satisfying "clink" — when a star lands in the jar. `step` is how many have
+ * already landed in the current run; each one rings a little higher.
+ */
+export function playCoinDrop(step: number = 0): void {
+  const pitch = 1 + Math.min(step, 6) * 0.07;
+  playTone(1200 * pitch, 150, 'sine', 0.3);
+  playTone(800 * pitch, 180, 'triangle', 0.25, 0.015);
 }
 
 /** Subtle "whoosh" during coin flight — filtered noise */

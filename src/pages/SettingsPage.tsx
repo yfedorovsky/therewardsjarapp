@@ -7,6 +7,7 @@ import {
   Plus,
   RotateCcw,
   Upload,
+  Vibrate,
   Volume2,
   VolumeX,
   type LucideIcon,
@@ -23,6 +24,7 @@ import { useToast } from '@/hooks/useToast';
 import { BackupError, deleteKid, exportAllData, importAllData, parseBackup } from '@/lib/db';
 import { resetToDefaults } from '@/lib/seed';
 import { MAX_KIDS, STAR } from '@/lib/constants';
+import { isHapticsEnabled, setHapticsEnabled } from '@/lib/haptics';
 import { isSoundEnabled, playKidSwitch, setSoundEnabled } from '@/lib/sounds';
 import type { Kid } from '@/lib/types';
 
@@ -77,12 +79,18 @@ export default function SettingsPage() {
   const [pendingImport, setPendingImport] = useState<Backup | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [soundOn, setSoundOn] = useState(isSoundEnabled);
+  const [hapticsOn, setHapticsOn] = useState(isHapticsEnabled);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const toggleSound = (next: boolean) => {
     setSoundOn(next);
     setSoundEnabled(next);
     if (next) playKidSwitch();
+  };
+
+  const toggleHaptics = (next: boolean) => {
+    setHapticsOn(next);
+    setHapticsEnabled(next);
   };
 
   const handleExport = async () => {
@@ -201,6 +209,11 @@ export default function SettingsPage() {
           )}
           <span className="flex-1 text-[15px] font-bold text-text">Sound effects</span>
           <Switch checked={soundOn} onChange={toggleSound} label="Sound effects" />
+        </label>
+        <label className="flex min-h-14 items-center gap-3 px-4">
+          <Vibrate size={20} className="text-text-muted" />
+          <span className="flex-1 text-[15px] font-bold text-text">Vibration</span>
+          <Switch checked={hapticsOn} onChange={toggleHaptics} label="Vibration" />
         </label>
       </Section>
 
