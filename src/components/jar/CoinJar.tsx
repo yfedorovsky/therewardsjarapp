@@ -1,5 +1,5 @@
-import { useMemo, useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { motion, useAnimate } from 'framer-motion';
 import { hapticHeavy } from '@/lib/haptics';
 import { playCoinDrop } from '@/lib/sounds';
 
@@ -8,14 +8,19 @@ const COIN_PALETTE = [
   { fill: '#FFD966', border: '#D4B44A', star: 'rgba(255,255,255,0.7)' }, // gold
   { fill: '#FF8C42', border: '#D46E2A', star: 'rgba(255,255,255,0.65)' }, // orange
   { fill: '#4ECDC4', border: '#38A89D', star: 'rgba(255,255,255,0.7)' }, // teal
-  { fill: '#9B59B6', border: '#7D3F94', star: 'rgba(255,255,255,0.65)' }, // purple
+  { fill: '#C084FC', border: '#9A5BD6', star: 'rgba(255,255,255,0.65)' }, // lilac
   { fill: '#FF6B6B', border: '#D44E4E', star: 'rgba(255,255,255,0.65)' }, // coral
 ];
 
-const SPARKLE_COLORS = ['#FFD966', '#FFC107', '#FFE082', '#7C5CFC'];
+const SPARKLE_COLORS = ['#FFD966', '#FFFFFF', '#FFE082', '#FFC107'];
+const SPARKLE_ANGLES = [-8, 55, 118, 186, 240, 305];
 
-const MAX_VISUAL_CAPACITY = 500;
-const MAX_VISIBLE_COINS = 45;
+/** Balance at which the jar looks full. */
+const FULL_JAR = 500;
+const COINS_PER_ROW = 5;
+const COIN_ROWS = 7;
+const MAX_VISIBLE_COINS = COINS_PER_ROW * COIN_ROWS;
+const COIN_RADIUS = 11;
 
 // The actual jar body path — used for both rendering and clipping
 // Mason jar: wide rounded body, slight shoulder narrowing to neck
@@ -23,175 +28,140 @@ const JAR_BODY_PATH = 'M44 78 Q40 78 38 92 L36 218 Q36 248 66 250 L134 250 Q164 
 const JAR_SHOULDER_PATH = 'M44 78 Q44 66 64 60 L136 60 Q156 66 156 78';
 
 // Coin layout bounds — must be well INSIDE the jar body path
-const COIN_BOUNDS = {
-  left: 48,
-  right: 152,
-  bottom: 238,
-  top: 85,
-};
+const COIN_BOUNDS = { left: 48, right: 152, bottom: 238 };
+
+/**
+ * How many coins to draw for a balance. The curve is concave so the first few
+ * stars visibly land in the jar, while it still takes FULL_JAR to fill it.
+ */
+function coinCountFor(points: number): number {
+  if (points <= 0) return 0;
+  const fill = Math.sqrt(Math.min(points, FULL_JAR) / FULL_JAR);
+  return Math.max(1, Math.round(fill * MAX_VISIBLE_COINS));
+}
 
 interface CoinData {
   cx: number;
   cy: number;
-  r: number;
   rotation: number;
   colorIndex: number;
 }
 
 /**
- * Generate deterministic coin positions that look naturally piled inside the jar.
- * Uses seeded pseudo-random so positions don't shuffle on re-render.
+ * Deterministic coin positions that look naturally piled inside the jar.
+ * Seeded pseudo-random, so coins never shuffle between renders.
  */
 function generateCoins(count: number): CoinData[] {
-  if (count === 0) return [];
-
   const coins: CoinData[] = [];
-  const coinRadius = 11;
-  const usableWidth = COIN_BOUNDS.right - COIN_BOUNDS.left;
+  const slotWidth = (COIN_BOUNDS.right - COIN_BOUNDS.left) / COINS_PER_ROW;
+  const rowHeight = COIN_RADIUS * 1.9;
 
   for (let i = 0; i < count; i++) {
-    // Seeded pseudo-random values
     const s1 = ((i * 137 + 73) % 1000) / 1000;
     const s2 = ((i * 251 + 41) % 1000) / 1000;
     const s3 = ((i * 89 + 17) % 1000) / 1000;
     const s4 = ((i * 173 + 59) % 1000) / 1000;
 
-    // Row-based layout with randomness for natural look
-    const coinsPerRow = 5;
-    const row = Math.floor(i / coinsPerRow);
-    const inRow = i % coinsPerRow;
+    const row = Math.floor(i / COINS_PER_ROW);
+    const inRow = i % COINS_PER_ROW;
 
-    // Y position: bottom-up, tighter at bottom, looser at top
-    const rowHeight = coinRadius * 1.9;
-    const baseY = COIN_BOUNDS.bottom - coinRadius - row * rowHeight;
-    const jitterY = (s2 - 0.5) * 5;
-    const cy = baseY + jitterY;
-
-    // Don't render coins above the fill area
-    if (cy < COIN_BOUNDS.top) continue;
-
-    // X position: evenly distributed with jitter, clamped inside bounds
-    const slotWidth = usableWidth / coinsPerRow;
+    const cy = COIN_BOUNDS.bottom - COIN_RADIUS - row * rowHeight + (s2 - 0.5) * 5;
     const baseX = COIN_BOUNDS.left + inRow * slotWidth + slotWidth / 2;
-    const jitterX = (s1 - 0.5) * slotWidth * 0.5;
-    const cx = Math.max(COIN_BOUNDS.left + coinRadius, Math.min(COIN_BOUNDS.right - coinRadius, baseX + jitterX));
+    const cx = Math.max(
+      COIN_BOUNDS.left + COIN_RADIUS,
+      Math.min(COIN_BOUNDS.right - COIN_RADIUS, baseX + (s1 - 0.5) * slotWidth * 0.5),
+    );
 
-    const rotation = (s3 - 0.5) * 30; // -15 to +15 degrees
-    const colorIndex = Math.floor(s4 * COIN_PALETTE.length);
-
-    coins.push({ cx, cy, r: coinRadius, rotation, colorIndex });
+    coins.push({
+      cx,
+      cy,
+      rotation: (s3 - 0.5) * 30,
+      colorIndex: Math.floor(s4 * COIN_PALETTE.length),
+    });
   }
 
   return coins;
 }
 
-interface Sparkle {
-  id: number;
-  angle: number;
-  color: string;
-}
-
 interface CoinJarProps {
   points: number;
-  kidName: string;
+  /** Highlights the jar as a drop target. */
   glowing?: boolean;
 }
 
-export default function CoinJar({ points, kidName, glowing = false }: CoinJarProps) {
-  const fillLevel = Math.min(points / MAX_VISUAL_CAPACITY, 1.0);
-  const targetCount = Math.min(Math.max(Math.round(fillLevel * MAX_VISIBLE_COINS), 0), MAX_VISIBLE_COINS);
+/**
+ * Mount one instance per kid (key it by kid id): any increase in `points`
+ * after mount is treated as "a coin just landed" and celebrated.
+ */
+export default function CoinJar({ points, glowing = false }: CoinJarProps) {
+  const count = coinCountFor(points);
+  const coins = useMemo(() => generateCoins(count), [count]);
+  const [jarRef, animate] = useAnimate<HTMLDivElement>();
 
-  const [displayCount, setDisplayCount] = useState(targetCount);
-  const [jiggle, setJiggle] = useState(false);
-  const [sparkles, setSparkles] = useState<Sparkle[]>([]);
-  const rafRef = useRef(0);
-  const prevPoints = useRef(points);
+  // Derived during render from the previous props: which coins are new (they
+  // get the drop-in animation) and how many times stars have been added.
+  const [seen, setSeen] = useState({ points, count, firstNewCoin: count, bursts: 0 });
+  if (seen.points !== points) {
+    setSeen({
+      points,
+      count,
+      firstNewCoin: count > seen.count ? seen.count : count,
+      bursts: points > seen.points ? seen.bursts + 1 : seen.bursts,
+    });
+  }
+  const { firstNewCoin, bursts } = seen;
 
-  // Detect points increase → trigger sparkle + jiggle + sound
   useEffect(() => {
-    if (points > prevPoints.current && prevPoints.current >= 0) {
-      setJiggle(true);
-      setTimeout(() => setJiggle(false), 350);
-
-      const newSparkles: Sparkle[] = Array.from({ length: 6 }, (_, i) => ({
-        id: Date.now() + i,
-        angle: i * 60 + Math.random() * 20 - 10,
-        color: SPARKLE_COLORS[i % SPARKLE_COLORS.length],
-      }));
-      setSparkles(newSparkles);
-      setTimeout(() => setSparkles([]), 600);
-
-      hapticHeavy();
-      playCoinDrop();
-    }
-    prevPoints.current = points;
-  }, [points]);
-
-  // Animate coin count smoothly
-  useEffect(() => {
-    const from = displayCount;
-    const to = targetCount;
-    if (from === to) return;
-
-    const steps = Math.abs(to - from);
-    const stepDuration = Math.min(80, 400 / steps);
-    let step = 0;
-
-    const tick = () => {
-      step++;
-      const current = from + Math.sign(to - from) * step;
-      setDisplayCount(current);
-      if (step < steps) {
-        rafRef.current = window.setTimeout(tick, stepDuration) as unknown as number;
-      }
-    };
-    rafRef.current = window.setTimeout(tick, stepDuration) as unknown as number;
-    return () => clearTimeout(rafRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetCount]);
-
-  const coins = useMemo(() => generateCoins(displayCount), [displayCount]);
+    if (bursts === 0) return;
+    hapticHeavy();
+    playCoinDrop();
+    const jiggle = animate(
+      jarRef.current,
+      { rotate: [0, -1.5, 1.5, -1, 0.5, 0] },
+      { duration: 0.35, ease: 'easeInOut' },
+    );
+    return () => jiggle.stop();
+  }, [bursts, animate, jarRef]);
 
   return (
-    <div className="relative flex flex-col items-center">
-      {/* Sparkle burst particles */}
-      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-        <AnimatePresence>
-          {sparkles.map((sparkle) => {
-            const rad = (sparkle.angle * Math.PI) / 180;
+    <div className="relative">
+      {/* Sparkle burst, replayed each time stars land */}
+      {bursts > 0 && (
+        <div className="pointer-events-none absolute inset-x-0 top-[12%] z-10 flex justify-center" aria-hidden="true">
+          {SPARKLE_ANGLES.map((angle, i) => {
+            const rad = (angle * Math.PI) / 180;
             return (
               <motion.div
-                key={sparkle.id}
-                initial={{ opacity: 1, scale: 0.3, x: 0, y: -20 }}
-                animate={{
-                  opacity: 0,
-                  scale: 1.5,
-                  x: Math.cos(rad) * 55,
-                  y: Math.sin(rad) * 55 - 30,
-                }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.5, ease: 'easeOut' }}
+                key={`${bursts}-${i}`}
+                initial={{ opacity: 1, scale: 0.3, x: 0, y: 0 }}
+                animate={{ opacity: 0, scale: 1.6, x: Math.cos(rad) * 60, y: Math.sin(rad) * 60 - 10 }}
+                transition={{ duration: 0.55, ease: 'easeOut' }}
                 className="absolute"
               >
-                <svg viewBox="0 0 10 10" width="10" height="10">
+                <svg viewBox="0 0 10 10" width="12" height="12">
                   <path
                     d="M5 0 L5.8 3.3 L10 5 L5.8 6.7 L5 10 L4.2 6.7 L0 5 L4.2 3.3 Z"
-                    fill={sparkle.color}
+                    fill={SPARKLE_COLORS[i % SPARKLE_COLORS.length]}
                   />
                 </svg>
               </motion.div>
             );
           })}
-        </AnimatePresence>
-      </div>
+        </div>
+      )}
 
-      <motion.div
-        animate={jiggle ? { rotate: [0, -1.5, 1.5, -1, 0.5, 0] } : { rotate: 0 }}
-        transition={{ duration: 0.35, ease: 'easeInOut' }}
-      >
+      <div ref={jarRef}>
         <svg
-          viewBox="0 0 200 280"
-          className="w-[65vw] max-w-[280px]"
+          viewBox="30 42 140 214"
+          role="img"
+          aria-label={`Jar holding ${points} stars`}
+          className="block w-auto max-w-[64vw]"
+          // As tall as the screen allows once the rest of the Home screen
+          // (top bar, captions, coin shelf, nav: ~420px) has its space.
+          style={{
+            height:
+              'clamp(120px, calc(100dvh - 420px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 350px)',
+          }}
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
@@ -231,13 +201,13 @@ export default function CoinJar({ points, kidName, glowing = false }: CoinJarPro
             </symbol>
           </defs>
 
-          {/* Glow ring when dragging over */}
+          {/* Drop-target outline while a coin is being dragged */}
           {glowing && (
-            <ellipse
-              cx="100" cy="155" rx="92" ry="110"
-              fill="none"
-              stroke="#B066FF"
-              strokeWidth="3"
+            <path
+              d={JAR_BODY_PATH}
+              stroke="#FFE699"
+              strokeWidth="4"
+              strokeLinejoin="round"
               className="jar-glow"
             />
           )}
@@ -246,7 +216,7 @@ export default function CoinJar({ points, kidName, glowing = false }: CoinJarPro
           <path
             d={JAR_BODY_PATH}
             fill="url(#jarGlassBody)"
-            stroke="rgba(255,255,255,0.22)"
+            stroke="rgba(255,255,255,0.3)"
             strokeWidth="1.2"
           />
 
@@ -257,47 +227,57 @@ export default function CoinJar({ points, kidName, glowing = false }: CoinJarPro
           <g clipPath="url(#jarBodyClip)">
             {coins.map((coin, i) => {
               const palette = COIN_PALETTE[coin.colorIndex];
-              const dur = 2.5 + (i % 5) * 0.4;
-              const delay = (i % 7) * 0.3;
+              const isNew = i >= firstNewCoin;
               return (
+                // Outer group animates the drop; inner group holds the tilt.
+                // (A CSS transform on one element would override its transform attribute.)
                 <g
                   key={i}
-                  className="coin-idle"
-                  style={{ '--dur': `${dur}s`, '--delay': `${delay}s` } as React.CSSProperties}
-                  transform={`rotate(${coin.rotation} ${coin.cx} ${coin.cy})`}
+                  className={isNew ? 'coin-drop' : undefined}
+                  style={
+                    isNew
+                      ? ({ '--drop-delay': `${Math.min(i - firstNewCoin, 10) * 0.035}s` } as React.CSSProperties)
+                      : undefined
+                  }
                 >
-                  {/* Coin shadow */}
-                  <ellipse
-                    cx={coin.cx}
-                    cy={coin.cy + 3}
-                    rx={coin.r}
-                    ry={coin.r * 0.35}
-                    fill="rgba(0,0,0,0.12)"
-                  />
-                  {/* Coin body */}
-                  <circle cx={coin.cx} cy={coin.cy} r={coin.r} fill={palette.fill} />
-                  {/* Border ring for 3D disc feel */}
-                  <circle
-                    cx={coin.cx} cy={coin.cy} r={coin.r - 1}
-                    fill="none"
-                    stroke={palette.border}
-                    strokeWidth="2"
-                    opacity="0.6"
-                  />
-                  {/* Inner highlight for dome feel */}
-                  <circle
-                    cx={coin.cx - 1.5} cy={coin.cy - 1.5} r={coin.r * 0.55}
-                    fill="rgba(255,255,255,0.15)"
-                  />
-                  {/* Star emblem */}
-                  <use
-                    href="#coinStar"
-                    x={coin.cx - coin.r * 0.5}
-                    y={coin.cy - coin.r * 0.5}
-                    width={coin.r}
-                    height={coin.r}
-                    fill={palette.star}
-                  />
+                  <g transform={`rotate(${coin.rotation} ${coin.cx} ${coin.cy})`}>
+                    {/* Coin shadow */}
+                    <ellipse
+                      cx={coin.cx}
+                      cy={coin.cy + 3}
+                      rx={COIN_RADIUS}
+                      ry={COIN_RADIUS * 0.35}
+                      fill="rgba(0,0,0,0.12)"
+                    />
+                    {/* Coin body */}
+                    <circle cx={coin.cx} cy={coin.cy} r={COIN_RADIUS} fill={palette.fill} />
+                    {/* Border ring for 3D disc feel */}
+                    <circle
+                      cx={coin.cx}
+                      cy={coin.cy}
+                      r={COIN_RADIUS - 1}
+                      fill="none"
+                      stroke={palette.border}
+                      strokeWidth="2"
+                      opacity="0.6"
+                    />
+                    {/* Inner highlight for dome feel */}
+                    <circle
+                      cx={coin.cx - 1.5}
+                      cy={coin.cy - 1.5}
+                      r={COIN_RADIUS * 0.55}
+                      fill="rgba(255,255,255,0.15)"
+                    />
+                    {/* Star emblem */}
+                    <use
+                      href="#coinStar"
+                      x={coin.cx - COIN_RADIUS * 0.5}
+                      y={coin.cy - COIN_RADIUS * 0.5}
+                      width={COIN_RADIUS}
+                      height={COIN_RADIUS}
+                      fill={palette.star}
+                    />
+                  </g>
                 </g>
               );
             })}
@@ -327,7 +307,7 @@ export default function CoinJar({ points, kidName, glowing = false }: CoinJarPro
           <path
             d={JAR_SHOULDER_PATH}
             fill="url(#jarGlassBody)"
-            stroke="rgba(255,255,255,0.22)"
+            stroke="rgba(255,255,255,0.3)"
             strokeWidth="1"
           />
 
@@ -369,11 +349,7 @@ export default function CoinJar({ points, kidName, glowing = false }: CoinJarPro
             <line x1="48.5" y1="176.5" x2="51.5" y2="176.5" stroke="white" strokeWidth="0.6" strokeLinecap="round" />
           </g>
         </svg>
-      </motion.div>
-
-      <p className="mt-2 text-sm font-semibold text-white/80" style={{ textShadow: '0 1px 4px rgba(0,0,0,0.3)' }}>
-        {kidName}&apos;s Jar
-      </p>
+      </div>
     </div>
   );
 }

@@ -1,104 +1,119 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import BottomSheet from '@/components/shared/BottomSheet';
-import { useToast } from '@/components/shared/Toast';
+import Button from '@/components/shared/Button';
+import KidChips from '@/components/shared/KidChips';
+import { useToast } from '@/hooks/useToast';
+import { awardTask, removeCompletions } from '@/lib/db';
 import { hapticSuccess } from '@/lib/haptics';
-import { playSuccess } from '@/lib/sounds';
-import type { Task } from '@/lib/types';
+import { playError, playSuccess } from '@/lib/sounds';
+import { STAR } from '@/lib/constants';
+import type { Kid, Task } from '@/lib/types';
 
 interface CompleteTaskSheetProps {
   open: boolean;
   onClose: () => void;
   task: Task | null;
-  kidName: string;
-  onConfirm: () => Promise<void>;
+  kids: Kid[];
+  /** Pre-selected kid for tasks anyone can do. */
+  defaultKidId: string | null;
 }
 
-export default function CompleteTaskSheet({ open, onClose, task, kidName, onConfirm }: CompleteTaskSheetProps) {
-  const [state, setState] = useState<'idle' | 'success'>('idle');
+export default function CompleteTaskSheet({ open, onClose, task, ...rest }: CompleteTaskSheetProps) {
+  return (
+    <BottomSheet open={open && task !== null} onClose={onClose} title="Task done?">
+      {task && <CompleteTask task={task} onClose={onClose} {...rest} />}
+    </BottomSheet>
+  );
+}
+
+function CompleteTask({
+  task,
+  kids,
+  defaultKidId,
+  onClose,
+}: Omit<CompleteTaskSheetProps, 'open' | 'task'> & { task: Task }) {
   const { showToast } = useToast();
+  const assignedKid = kids.find((k) => k.id === task.assignedKidId);
+  const [chosenKidId, setChosenKidId] = useState(defaultKidId);
+  const [phase, setPhase] = useState<'confirm' | 'saving' | 'done'>('confirm');
 
-  const handleConfirm = async () => {
-    await onConfirm();
-    hapticSuccess();
-    playSuccess();
-    setState('success');
-    showToast('\u{1F389}', `+${task?.points} points for ${kidName}!`);
-    setTimeout(() => {
-      setState('idle');
-      onClose();
-    }, 800);
+  const kid = assignedKid ?? kids.find((k) => k.id === chosenKidId) ?? kids[0];
+
+  // Show the check mark briefly, then close. Unmounting cancels the timer.
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (phase !== 'done') return;
+    const timer = window.setTimeout(close, 800);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
+
+  const confirm = async () => {
+    if (phase !== 'confirm' || !kid) return;
+    setPhase('saving');
+    try {
+      const completionId = await awardTask(task, kid.id);
+      hapticSuccess();
+      playSuccess();
+      setPhase('done');
+      showToast({
+        icon: '\u{1F389}',
+        text: `+${task.points} ${STAR} for ${kid.name}`,
+        action: { label: 'Undo', onPress: () => void removeCompletions([completionId]) },
+      });
+    } catch (error) {
+      console.error('[Reward Jar] Could not award task:', error);
+      playError();
+      setPhase('confirm');
+      showToast({ icon: '⚠️', text: "Couldn't save that. Try again." });
+    }
   };
 
-  const handleClose = () => {
-    setState('idle');
-    onClose();
-  };
-
-  if (!task) return null;
+  if (phase === 'done') {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.8 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: 'spring', damping: 14, stiffness: 300 }}
+        className="flex flex-col items-center py-6"
+      >
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success">
+          <Check size={32} strokeWidth={3} className="text-white" />
+        </div>
+        <p className="mt-3 text-lg font-extrabold text-text">Nice work, {kid?.name}!</p>
+      </motion.div>
+    );
+  }
 
   return (
-    <BottomSheet open={open} onClose={handleClose}>
-      <AnimatePresence mode="wait">
-        {state === 'success' ? (
-          <motion.div
-            key="success"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            className="flex flex-col items-center py-6"
-          >
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-success">
-              <Check size={32} strokeWidth={3} className="text-white" />
-            </div>
-            <p className="mt-3 text-lg font-bold text-text">Done!</p>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="confirm"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            {/* Task icon + title */}
-            <div className="flex items-center gap-3">
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-full text-2xl"
-                style={{ backgroundColor: '#F3F0FF' }}
-              >
-                {task.icon}
-              </div>
-              <div>
-                <p className="text-lg font-bold text-text">{task.title}</p>
-                <p className="text-sm text-text-muted">+{task.points} points</p>
-              </div>
-            </div>
+    <>
+      <div className="flex items-center gap-3 rounded-2xl bg-bg p-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface text-2xl">
+          {task.icon}
+        </div>
+        <p className="min-w-0 flex-1 text-base leading-snug font-bold text-text">{task.title}</p>
+        <span className="shrink-0 rounded-full bg-gold/30 px-3 py-1.5 text-sm font-extrabold text-star">
+          +{task.points} {STAR}
+        </span>
+      </div>
 
-            {/* Confirmation text */}
-            <p className="mt-5 text-center text-sm text-text-muted">
-              Award <span className="font-bold text-text">+{task.points}</span> points to{' '}
-              <span className="font-bold text-text">{kidName}</span>?
-            </p>
+      {!assignedKid && kids.length > 1 && (
+        <div className="mt-4">
+          <span className="mb-1.5 block text-xs font-bold text-text-muted">Who did it?</span>
+          <KidChips kids={kids} value={kid?.id ?? null} onChange={setChosenKidId} className="-mx-5 px-5" />
+        </div>
+      )}
 
-            {/* Buttons */}
-            <div className="mt-5 flex gap-3">
-              <button
-                onClick={handleClose}
-                className="flex-1 rounded-xl border border-border bg-surface py-3 text-sm font-bold text-text-muted"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleConfirm}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-3 text-sm font-bold text-white active:brightness-95"
-              >
-                Complete
-                <Check size={16} strokeWidth={3} />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </BottomSheet>
+      <div className="mt-6 flex gap-3">
+        <Button variant="secondary" className="flex-1" onClick={onClose}>
+          Not yet
+        </Button>
+        <Button className="flex-[2] truncate" disabled={phase === 'saving' || !kid} onClick={confirm}>
+          <Check size={18} strokeWidth={3} />
+          Give {kid?.name} {task.points} {STAR}
+        </Button>
+      </div>
+    </>
   );
 }

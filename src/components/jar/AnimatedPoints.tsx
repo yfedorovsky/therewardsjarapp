@@ -1,58 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion, useAnimationControls } from 'framer-motion';
+import { useEffect } from 'react';
+import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 
 interface AnimatedPointsProps {
   value: number;
 }
 
+/** Star count that rolls to its new value and pops when it changes. */
 export default function AnimatedPoints({ value }: AnimatedPointsProps) {
-  const [display, setDisplay] = useState(value);
-  const prevRef = useRef(value);
-  const rafRef = useRef<number>(0);
-  const controls = useAnimationControls();
+  // Motion values update the DOM directly — no React re-render per frame.
+  const count = useMotionValue(value);
+  const scale = useMotionValue(1);
+  const text = useTransform(count, (v) => Math.round(v).toString());
 
   useEffect(() => {
-    const from = prevRef.current;
-    const to = value;
-    prevRef.current = value;
-
-    if (from === to) {
-      setDisplay(to);
-      return;
-    }
-
-    // Scale-pop animation when value changes
-    controls.start({
-      scale: [1, 1.25, 1],
-      transition: { duration: 0.25, ease: 'easeOut' },
-    });
-
-    const duration = 300;
-    const start = performance.now();
-
-    const animate = (now: number) => {
-      const elapsed = now - start;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(from + (to - from) * eased);
-      setDisplay(current);
-
-      if (progress < 1) {
-        rafRef.current = requestAnimationFrame(animate);
-      }
+    if (count.get() === value) return;
+    const roll = animate(count, value, { duration: 0.35, ease: 'easeOut' });
+    const pop = animate(scale, [1, 1.25, 1], { duration: 0.3, ease: 'easeOut' });
+    return () => {
+      roll.stop();
+      pop.stop();
     };
-
-    rafRef.current = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [value, controls]);
+  }, [value, count, scale]);
 
   return (
     <motion.span
-      animate={controls}
-      className="text-lg font-extrabold tabular-nums text-white"
-      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.2)' }}
+      aria-hidden="true"
+      style={{ scale, textShadow: '0 1px 3px rgba(0,0,0,0.2)' }}
+      className="inline-block text-lg font-extrabold tabular-nums text-white"
     >
-      {display}
+      {text}
     </motion.span>
   );
 }

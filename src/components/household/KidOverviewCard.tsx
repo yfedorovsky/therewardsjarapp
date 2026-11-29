@@ -1,33 +1,31 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { getKidBalance } from '@/lib/db';
 import type { Kid } from '@/lib/types';
+import { STAR } from '@/lib/constants';
 
 interface KidOverviewCardProps {
   kid: Kid;
+  balance: number;
   isSelected: boolean;
   onTap: () => void;
 }
 
-export default function KidOverviewCard({ kid, isSelected, onTap }: KidOverviewCardProps) {
-  const balance = useLiveQuery(() => getKidBalance(kid.id), [kid.id], 0);
-
+export default function KidOverviewCard({ kid, balance, isSelected, onTap }: KidOverviewCardProps) {
   return (
     <button
+      type="button"
+      aria-pressed={isSelected}
       onClick={onTap}
-      className={`flex w-full flex-col items-center gap-1.5 rounded-2xl bg-surface px-4 py-4 transition-all duration-150 active:scale-[0.97] ${
-        isSelected ? 'ring-2 ring-primary' : ''
-      }`}
-      style={{ boxShadow: 'var(--shadow-card)' }}
+      className="flex w-full flex-col items-center gap-1 rounded-2xl bg-surface px-2 py-4 shadow-card transition duration-150 active:scale-[0.97]"
+      style={isSelected ? { boxShadow: `inset 0 0 0 2.5px ${kid.color}, var(--shadow-card)` } : undefined}
     >
       <div
-        className="flex h-12 w-12 items-center justify-center rounded-full text-2xl"
-        style={{ backgroundColor: kid.color + '20' }}
+        className="mb-1 flex h-14 w-14 items-center justify-center rounded-full text-3xl"
+        style={{ backgroundColor: `${kid.color}26` }}
       >
         {kid.avatar}
       </div>
-      <span className="text-sm font-bold text-text">{kid.name}</span>
-      <span className="text-sm font-extrabold text-amber-600">
-        {balance} {'\u2B50'}
+      <span className="max-w-full truncate text-[15px] font-bold text-text">{kid.name}</span>
+      <span className="text-[15px] font-extrabold text-star tabular-nums">
+        {balance} {STAR}
       </span>
     </button>
   );

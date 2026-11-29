@@ -1,13 +1,9 @@
-import { motion, AnimatePresence } from 'framer-motion';
-
-const FLYING_COIN_COLORS: Record<number, { bg: string; border: string }> = {
-  5: { bg: '#FFD966', border: '#D4B44A' },
-  10: { bg: '#FF8C42', border: '#D46E2A' },
-  20: { bg: '#4ECDC4', border: '#38A89D' },
-};
+import { motion } from 'framer-motion';
+import { COIN_DENOMINATIONS } from '@/lib/constants';
 
 export interface FlyingCoinData {
   id: number;
+  /** Viewport coordinates of the coin's centre. */
   startX: number;
   startY: number;
   endX: number;
@@ -17,55 +13,44 @@ export interface FlyingCoinData {
 
 interface FlyingCoinProps {
   coins: FlyingCoinData[];
-  onComplete: (id: number) => void;
+  onLanded: (id: number) => void;
 }
 
-export default function FlyingCoin({ coins, onComplete }: FlyingCoinProps) {
-  return (
-    <div className="pointer-events-none fixed inset-0 z-50">
-      <AnimatePresence>
-        {coins.map((coin) => {
-          const dx = coin.endX - coin.startX;
-          const cpY = Math.min(coin.startY, coin.endY) - 80;
-          const colors = FLYING_COIN_COLORS[coin.value] || FLYING_COIN_COLORS[5];
+const SIZE = 40;
 
-          return (
-            <motion.div
-              key={coin.id}
-              initial={{
-                x: coin.startX - 20,
-                y: coin.startY - 20,
-                scale: 1,
-                opacity: 1,
-              }}
-              animate={{
-                x: [coin.startX - 20, coin.startX + dx * 0.5 - 20, coin.endX - 20],
-                y: [coin.startY - 20, cpY - 20, coin.endY - 20],
-                scale: [1, 1.1, 0.7],
-                opacity: [1, 1, 0.8],
-              }}
-              exit={{ opacity: 0, scale: 0 }}
-              transition={{
-                duration: 0.5,
-                ease: [0.22, 0.68, 0.35, 1],
-              }}
-              onAnimationComplete={() => onComplete(coin.id)}
-              className="absolute flex items-center justify-center rounded-full font-extrabold text-white"
-              style={{
-                width: 40,
-                height: 40,
-                background: colors.bg,
-                border: `2px solid ${colors.border}`,
-                boxShadow: `0 4px 16px ${colors.bg}60`,
-                fontSize: 12,
-                textShadow: '0 1px 2px rgba(0,0,0,0.2)',
-              }}
-            >
-              +{coin.value}
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
+/** Coins arcing from the shelf into the jar. */
+export default function FlyingCoin({ coins, onLanded }: FlyingCoinProps) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-30" aria-hidden="true">
+      {coins.map((coin) => {
+        const x0 = coin.startX - SIZE / 2;
+        const y0 = coin.startY - SIZE / 2;
+        const x1 = coin.endX - SIZE / 2;
+        const y1 = coin.endY - SIZE / 2;
+        const apexY = Math.min(y0, y1) - 70;
+        const colors = COIN_DENOMINATIONS.find((d) => d.value === coin.value) ?? COIN_DENOMINATIONS[0];
+
+        return (
+          <motion.div
+            key={coin.id}
+            initial={{ x: x0, y: y0, scale: 1 }}
+            animate={{ x: [x0, (x0 + x1) / 2, x1], y: [y0, apexY, y1], scale: [1, 1.1, 0.6] }}
+            transition={{ duration: 0.5, ease: [0.22, 0.68, 0.35, 1] }}
+            onAnimationComplete={() => onLanded(coin.id)}
+            className="absolute top-0 left-0 flex items-center justify-center rounded-full text-xs font-extrabold text-white"
+            style={{
+              width: SIZE,
+              height: SIZE,
+              background: colors.color,
+              border: `2px solid ${colors.border}`,
+              boxShadow: `0 4px 16px ${colors.color}60`,
+              textShadow: '0 1px 2px rgba(0,0,0,0.2)',
+            }}
+          >
+            +{coin.value}
+          </motion.div>
+        );
+      })}
     </div>
   );
 }

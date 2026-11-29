@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import BottomSheet from '@/components/shared/BottomSheet';
+import Button from '@/components/shared/Button';
+import TextField from '@/components/shared/TextField';
+
+const CONFIRM_WORD = 'RESET';
 
 interface ResetConfirmSheetProps {
   open: boolean;
@@ -8,77 +12,59 @@ interface ResetConfirmSheetProps {
 }
 
 export default function ResetConfirmSheet({ open, onClose, onConfirm }: ResetConfirmSheetProps) {
-  const [step, setStep] = useState<1 | 2>(1);
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Reset everything?">
+      <ResetForm onClose={onClose} onConfirm={onConfirm} />
+    </BottomSheet>
+  );
+}
+
+function ResetForm({ onClose, onConfirm }: Omit<ResetConfirmSheetProps, 'open'>) {
   const [typed, setTyped] = useState('');
   const [resetting, setResetting] = useState(false);
+  const confirmed = typed.trim().toUpperCase() === CONFIRM_WORD;
 
-  const handleClose = () => {
-    setStep(1);
-    setTyped('');
-    onClose();
-  };
-
-  const handleConfirm = async () => {
+  const reset = async () => {
+    if (!confirmed || resetting) return;
     setResetting(true);
-    await onConfirm();
-    setResetting(false);
-    handleClose();
+    try {
+      await onConfirm();
+    } finally {
+      onClose();
+    }
   };
 
   return (
-    <BottomSheet open={open} onClose={handleClose}>
-      {step === 1 ? (
-        <>
-          <h2 className="text-lg font-bold text-danger">Reset All Data?</h2>
-          <p className="mt-2 text-sm text-text-muted">
-            This will delete all kids, tasks, rewards, and activity history. The app will be re-seeded with default data.
-          </p>
-          <div className="mt-5 flex gap-3">
-            <button
-              onClick={handleClose}
-              className="flex-1 rounded-xl border border-border bg-surface py-3 text-sm font-bold text-text-muted"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => setStep(2)}
-              className="flex-1 rounded-xl bg-danger py-3 text-sm font-bold text-white"
-            >
-              Continue
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <h2 className="text-lg font-bold text-danger">This cannot be undone</h2>
-          <p className="mt-2 text-sm text-text-muted">
-            Type <span className="font-bold text-text">RESET</span> to confirm.
-          </p>
-          <input
-            type="text"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            placeholder="Type RESET"
-            autoFocus
-            className="mt-3 w-full rounded-xl border border-border bg-bg px-4 py-2.5 text-center text-sm font-bold text-text outline-none focus:border-danger focus:ring-2 focus:ring-danger/20"
-          />
-          <div className="mt-4 flex gap-3">
-            <button
-              onClick={handleClose}
-              className="flex-1 rounded-xl border border-border bg-surface py-3 text-sm font-bold text-text-muted"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleConfirm}
-              disabled={typed !== 'RESET' || resetting}
-              className="flex-1 rounded-xl bg-danger py-3 text-sm font-bold text-white transition-opacity disabled:opacity-40"
-            >
-              {resetting ? 'Resetting...' : 'Reset Everything'}
-            </button>
-          </div>
-        </>
-      )}
-    </BottomSheet>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void reset();
+      }}
+    >
+      <p className="mb-4 text-[15px] leading-relaxed text-text-muted">
+        This deletes every kid, task, reward and all star history on this device, then puts the starter
+        examples back. <span className="font-bold text-text">It can&rsquo;t be undone</span> — export a
+        backup first if you might want this data again.
+      </p>
+
+      <TextField
+        label={`Type ${CONFIRM_WORD} to confirm`}
+        value={typed}
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        onChange={(e) => setTyped(e.target.value)}
+      />
+
+      <div className="mt-6 flex gap-3">
+        <Button variant="secondary" className="flex-1" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="danger" className="flex-1" disabled={!confirmed || resetting}>
+          Reset everything
+        </Button>
+      </div>
+    </form>
   );
 }
