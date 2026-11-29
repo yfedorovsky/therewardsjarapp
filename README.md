@@ -1,67 +1,77 @@
 # Reward Jar
 
-A fun, mobile-first reward tracker for families. Kids earn stars by completing tasks and redeem them for rewards — all wrapped in a delightful jar-themed UI.
+A fun, mobile-first reward tracker for families. Kids earn stars by completing tasks and trade them for rewards — all wrapped in a jar you can watch fill up.
+
+![Home, Tasks and Rewards screens](docs/screenshot.png)
 
 ## Features
 
-- **Coin Jar** — Drag-and-drop coins into a glass jar with smooth animations
-- **Tasks** — Create and complete household or personal tasks to earn stars
-- **Rewards** — Set up rewards kids can redeem with their earned stars
-- **Family Overview** — See each kid's balance and recent activity at a glance
-- **Settings** — Manage kids, tasks, rewards, and export/import data
-- **Offline-first** — All data stored locally in IndexedDB, works without internet
-- **PWA** — Install to home screen for a native app experience
+- **Coin jar** — Tap a coin (or drag it into the jar) and a handful of stars arcs in, clinking as each one lands; the jar fills as the balance grows
+- **Sad side** — Swipe the coin tray to flip to sad coins that take stars away (the jar glows red); any other amount can be added or removed too
+- **Tasks** — One tap to mark a task done and pick who did it; tasks can be for everyone or for one kid
+- **Rewards** — See what each kid can afford and how far away the rest are, then redeem
+- **Family** — Every kid's balance plus a shared activity history
+- **Undo everywhere** — Stars added by mistake, completed tasks, redemptions and deletions can all be undone, and any history entry can be removed later
+- **Settings** — Manage kids, tasks and rewards; sound and vibration switches; export / restore backups
+- **Offline-first** — All data lives on the device in IndexedDB; no account, no server
+- **PWA** — Install to the home screen for a native-app feel
 
 ## Tech Stack
 
-- **React 18** + TypeScript
-- **Vite** — Fast dev server and build tool
-- **Tailwind CSS 4** — Utility-first styling with CSS-based `@theme` config
-- **Framer Motion** — Animations, gestures, drag-and-drop
-- **Dexie.js** — IndexedDB wrapper for local-first data persistence
-- **Lucide React** — Icon library
-- **Workbox** (via vite-plugin-pwa) — Service worker for offline caching
+- **React 19** + TypeScript
+- **Vite 7**
+- **Tailwind CSS 4** — theme tokens defined in `src/index.css` via `@theme`
+- **Framer Motion** — animations, gestures, drag-and-drop
+- **Dexie.js** + `dexie-react-hooks` — IndexedDB with live queries
+- **Lucide React** — icons
+- **Workbox** (via `vite-plugin-pwa`) — service worker and precaching
+- **Nunito** — self-hosted through `@fontsource-variable/nunito`, so it works offline
 
 ## Getting Started
 
 ```bash
-# Install dependencies
 npm install
-
-# Start dev server
-npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
 ```
 
-## Screenshot
+```bash
+npm run dev
+```
 
-<!-- Add a screenshot here -->
-![App Screenshot](screenshot.png)
+```bash
+npm run build
+```
+
+```bash
+npm run lint
+```
 
 ## Project Structure
 
 ```
 src/
   components/
-    layout/       # Shell, BottomNav
-    jar/          # CoinJar, QuickAddCoins, TopBar, AnimatedPoints
-    tasks/        # TaskCard, FilterChips, CompleteTaskSheet, AddTaskSheet
-    rewards/      # RewardCard, RedeemSheet, AddRewardSheet
+    layout/       # BottomNav
+    jar/          # CoinJar, QuickAddCoins, FlyingCoin, TopBar, CustomAmountSheet
+    tasks/        # TaskCard, FilterChips, CompleteTaskSheet, TaskFormSheet
+    rewards/      # RewardCard, RedeemSheet, RewardFormSheet
     household/    # KidOverviewCard, ActivityFeed
-    settings/     # EditKidSheet, ManageTasksSheet, ManageRewardsSheet
-    shared/       # BottomSheet
-  hooks/          # useKids context
-  lib/            # db.ts, types.ts, seed.ts, constants.ts, timeAgo.ts
-  pages/          # JarPage, TasksPage, RewardsPage, HouseholdPage, SettingsPage
+    settings/     # KidFormSheet, ManageTasksSheet, ManageRewardsSheet, ResetConfirmSheet
+    shared/       # BottomSheet, Button, TextField, NumberStepper, ToastProvider, ...
+    KidProvider.tsx
+  hooks/          # useKids, useToast, useKeyboardInset
+  lib/            # db.ts (all reads/writes), seed.ts, types.ts, constants.ts, sounds.ts, haptics.ts
+  pages/          # JarPage, HouseholdPage, TasksPage, RewardsPage, SettingsPage
   App.tsx
   main.tsx
   index.css
 ```
+
+## How the data works
+
+- A kid's balance is never stored. It is always the sum of their completions minus their redemptions, so it can't drift out of sync with the history.
+- Completions and redemptions keep a snapshot of the task/reward title and icon, so history stays readable after a task or reward is edited or deleted.
+- Anything that touches more than one table (redeeming, deleting a kid, restoring a backup, resetting) runs in a single transaction — it either fully happens or not at all.
+- Styling note: custom CSS belongs inside `@layer` in `src/index.css`. Unlayered rules override Tailwind utilities.
 
 ## License
 

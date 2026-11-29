@@ -1,72 +1,56 @@
-import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import BottomSheet from '@/components/shared/BottomSheet';
-import { db, updateTask, deleteTask } from '@/lib/db';
-import type { Task } from '@/lib/types';
-
-const HOUSEHOLD_ID = 'household-1';
+import ManageListSheet from './ManageListSheet';
+import TaskFormSheet from '@/components/tasks/TaskFormSheet';
+import { db, saveTask } from '@/lib/db';
+import { HOUSEHOLD_ID, STAR } from '@/lib/constants';
+import type { Kid, Task } from '@/lib/types';
 
 interface ManageTasksSheetProps {
   open: boolean;
   onClose: () => void;
+  kids: Kid[];
 }
 
-export default function ManageTasksSheet({ open, onClose }: ManageTasksSheetProps) {
+export default function ManageTasksSheet({ open, onClose, kids }: ManageTasksSheetProps) {
   const tasks = useLiveQuery(
-    () => db.tasks.where('householdId').equals(HOUSEHOLD_ID).toArray(),
+    () => db.tasks.where('householdId').equals(HOUSEHOLD_ID).sortBy('createdAt'),
     [],
-    [] as Task[],
   );
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
-  const handleToggle = async (task: Task) => {
-    await updateTask(task.id, { isActive: !task.isActive });
-  };
-
-  const handleDelete = async (id: string) => {
-    await deleteTask(id);
+  const find = (id: string) => tasks?.find((t) => t.id === id);
+  const openForm = (task: Task | null) => {
+    setEditing(task);
+    setFormOpen(true);
   };
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <h2 className="text-lg font-bold text-text">Manage Tasks</h2>
-      <div className="mt-3 max-h-[50vh] overflow-y-auto">
-        {tasks.length === 0 ? (
-          <p className="py-6 text-center text-sm text-text-muted">No tasks</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {tasks.map((task) => (
-              <div
-                key={task.id}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${
-                  task.isActive ? '' : 'opacity-40'
-                }`}
-              >
-                <span className="text-lg">{task.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="truncate text-sm font-semibold text-text">{task.title}</p>
-                  <p className="text-xs text-text-muted">+{task.points} pts</p>
-                </div>
-                <button
-                  onClick={() => handleToggle(task)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                    task.isActive
-                      ? 'bg-success/15 text-success'
-                      : 'bg-bg text-text-muted'
-                  }`}
-                >
-                  {task.isActive ? 'Active' : 'Off'}
-                </button>
-                <button
-                  onClick={() => handleDelete(task.id)}
-                  className="text-text-light transition-colors active:text-danger"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </BottomSheet>
+    <ManageListSheet
+      open={open}
+      onClose={onClose}
+      title="Tasks"
+      emptyText="No tasks yet."
+      addLabel="Add a task"
+      rows={tasks?.map((task) => {
+        const owner = kids.find((k) => k.id === task.assignedKidId);
+        return {
+          id: task.id,
+          icon: task.icon,
+          title: task.title,
+          detail: `+${task.points} ${STAR} · ${owner ? `${owner.name} only` : 'Everyone'}`,
+          isActive: task.isActive,
+        };
+      })}
+      onAdd={() => openForm(null)}
+      onEdit={(id) => openForm(find(id) ?? null)}
+      onToggle={(id, isActive) => {
+        const task = find(id);
+        if (task) void saveTask({ ...task, isActive });
+      }}
+    >
+      <TaskFormSheet open={formOpen} onClose={() => setFormOpen(false)} kids={kids} task={editing} />
+    </ManageListSheet>
   );
 }

@@ -1,16 +1,6 @@
-import {
-  isDatabaseSeeded,
-  createHousehold,
-  createKid,
-  createTask,
-  createReward,
-  getKids,
-  getTasks,
-  getRewards,
-} from './db';
+import { db } from './db';
+import { HOUSEHOLD_ID } from './constants';
 import type { Household, Kid, Task, Reward } from './types';
-
-const HOUSEHOLD_ID = 'household-1';
 
 const seedHousehold: Household = {
   id: HOUSEHOLD_ID,
@@ -36,9 +26,7 @@ const seedKids: Kid[] = [
   },
 ];
 
-const now = Date.now();
-
-const seedTasks: Task[] = [
+const seedTasks = (now: number): Task[] => [
   {
     id: 'task-1',
     householdId: HOUSEHOLD_ID,
@@ -106,13 +94,13 @@ const seedTasks: Task[] = [
     title: 'Clean room',
     points: 5,
     icon: '\u{1F9F9}',
-    category: 'personal',
+    category: 'household',
     isActive: true,
     createdAt: now,
   },
 ];
 
-const seedRewards: Reward[] = [
+const seedRewards = (now: number): Reward[] => [
   {
     id: 'reward-1',
     householdId: HOUSEHOLD_ID,
@@ -165,42 +153,30 @@ const seedRewards: Reward[] = [
   },
 ];
 
-export async function seedDatabase(): Promise<void> {
-  const seeded = await isDatabaseSeeded();
-  if (seeded) {
-    console.log('[Reward Jar] Database already seeded, loading existing data...');
-    const kids = await getKids(HOUSEHOLD_ID);
-    const tasks = await getTasks(HOUSEHOLD_ID);
-    const rewards = await getRewards(HOUSEHOLD_ID);
-    console.log('[Reward Jar] Kids:', kids);
-    console.log('[Reward Jar] Tasks:', tasks);
-    console.log('[Reward Jar] Rewards:', rewards);
-    return;
-  }
+async function addStarterData(): Promise<void> {
+  const now = Date.now();
+  await db.households.add(seedHousehold);
+  await db.kids.bulkAdd(seedKids);
+  await db.tasks.bulkAdd(seedTasks(now).map((task, i) => ({ ...task, createdAt: now + i })));
+  await db.rewards.bulkAdd(seedRewards(now).map((reward, i) => ({ ...reward, createdAt: now + i })));
+}
 
-  console.log('[Reward Jar] Seeding database...');
+/**
+ * Fills a brand-new database with starter kids, tasks and rewards. The check
+ * and the writes share one transaction, so concurrent calls (two tabs, React
+ * StrictMode's double effect) can't both seed.
+ */
+export async function seedIfEmpty(): Promise<void> {
+  await db.transaction('rw', db.tables, async () => {
+    if ((await db.households.count()) > 0) return;
+    await addStarterData();
+  });
+}
 
-  await createHousehold(seedHousehold);
-
-  for (const kid of seedKids) {
-    await createKid(kid);
-  }
-
-  for (const task of seedTasks) {
-    await createTask(task);
-  }
-
-  for (const reward of seedRewards) {
-    await createReward(reward);
-  }
-
-  // Log the seeded data for verification
-  const kids = await getKids(HOUSEHOLD_ID);
-  const tasks = await getTasks(HOUSEHOLD_ID);
-  const rewards = await getRewards(HOUSEHOLD_ID);
-  console.log('[Reward Jar] Seed complete!');
-  console.log('[Reward Jar] Household:', seedHousehold);
-  console.log('[Reward Jar] Kids:', kids);
-  console.log('[Reward Jar] Tasks:', tasks);
-  console.log('[Reward Jar] Rewards:', rewards);
+/** Wipes everything and restores the starter data, atomically. */
+export async function resetToDefaults(): Promise<void> {
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((table) => table.clear()));
+    await addStarterData();
+  });
 }

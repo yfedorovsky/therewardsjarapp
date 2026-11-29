@@ -1,258 +1,306 @@
-import { useState, useRef } from 'react';
-import { ChevronRight, Pencil, Trash2, Download, Upload, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import EditKidSheet from '@/components/settings/EditKidSheet';
+import { type ReactNode, useRef, useState } from 'react';
+import {
+  ChevronRight,
+  CheckCircle2,
+  Download,
+  Gift,
+  Plus,
+  RotateCcw,
+  Upload,
+  Vibrate,
+  Volume2,
+  VolumeX,
+  type LucideIcon,
+} from 'lucide-react';
+import KidFormSheet from '@/components/settings/KidFormSheet';
 import ManageTasksSheet from '@/components/settings/ManageTasksSheet';
 import ManageRewardsSheet from '@/components/settings/ManageRewardsSheet';
 import ResetConfirmSheet from '@/components/settings/ResetConfirmSheet';
+import ConfirmSheet from '@/components/shared/ConfirmSheet';
+import PageHeader from '@/components/shared/PageHeader';
+import Switch from '@/components/shared/Switch';
 import { useKids } from '@/hooks/useKids';
-import {
-  updateKid,
-  deleteKid as deleteKidDb,
-  createKid,
-  exportAllData,
-  importAllData,
-  resetAllData,
-} from '@/lib/db';
-import { seedDatabase } from '@/lib/seed';
-import { KID_COLORS } from '@/lib/constants';
-import { isSoundEnabled, setSoundEnabled } from '@/lib/sounds';
+import { useToast } from '@/hooks/useToast';
+import { BackupError, deleteKid, exportAllData, importAllData, parseBackup } from '@/lib/db';
+import { resetToDefaults } from '@/lib/seed';
+import { MAX_KIDS, STAR } from '@/lib/constants';
+import { isHapticsEnabled, setHapticsEnabled } from '@/lib/haptics';
+import { isSoundEnabled, playKidSwitch, setSoundEnabled } from '@/lib/sounds';
 import type { Kid } from '@/lib/types';
 
-const HOUSEHOLD_ID = 'household-1';
+type Backup = ReturnType<typeof parseBackup>;
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="px-5">
+      <h2 className="mb-2 px-1 text-xs font-extrabold tracking-wider text-text-muted uppercase">{title}</h2>
+      <div className="divide-y divide-border/70 overflow-hidden rounded-2xl bg-surface shadow-card">{children}</div>
+    </section>
+  );
+}
+
+function Row({
+  icon: Icon,
+  label,
+  onClick,
+  tone = 'default',
+  chevron = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  tone?: 'default' | 'primary' | 'danger';
+  chevron?: boolean;
+}) {
+  const color = { default: 'text-text', primary: 'text-primary-dark', danger: 'text-danger' }[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold transition-colors active:bg-bg ${color}`}
+    >
+      <Icon size={20} className={tone === 'default' ? 'text-text-muted' : ''} />
+      <span className="flex-1">{label}</span>
+      {chevron && <ChevronRight size={18} className="text-text-light" />}
+    </button>
+  );
+}
 
 export default function SettingsPage() {
-  const { kids, refreshKids, refreshBalance } = useKids();
-  const [editKid, setEditKid] = useState<Kid | null>(null);
-  const [showEditKid, setShowEditKid] = useState(false);
+  const { kids, balances } = useKids();
+  const { showToast } = useToast();
+
+  const [kidForm, setKidForm] = useState<{ open: boolean; kid: Kid | null }>({ open: false, kid: null });
+  const [kidToDelete, setKidToDelete] = useState<Kid | null>(null);
+  const [showDeleteKid, setShowDeleteKid] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
   const [showRewards, setShowRewards] = useState(false);
   const [showReset, setShowReset] = useState(false);
+  const [pendingImport, setPendingImport] = useState<Backup | null>(null);
+  const [showImport, setShowImport] = useState(false);
   const [soundOn, setSoundOn] = useState(isSoundEnabled);
+  const [hapticsOn, setHapticsOn] = useState(isHapticsEnabled);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const toggleSound = () => {
-    const next = !soundOn;
+  const toggleSound = (next: boolean) => {
     setSoundOn(next);
     setSoundEnabled(next);
+    if (next) playKidSwitch();
   };
 
-  const handleSaveKid = async (id: string, changes: Partial<Kid>) => {
-    await updateKid(id, changes);
-    await refreshKids();
-  };
-
-  const handleDeleteKid = async (kid: Kid) => {
-    if (kids.length <= 1) return; // don't delete last kid
-    if (!confirm(`Delete ${kid.name}? This cannot be undone.`)) return;
-    await deleteKidDb(kid.id);
-    await refreshKids();
-  };
-
-  const handleAddKid = async () => {
-    const order = kids.length;
-    const color = KID_COLORS[order % KID_COLORS.length];
-    await createKid({
-      id: `kid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      householdId: HOUSEHOLD_ID,
-      name: `Kid ${order + 1}`,
-      avatar: '\u{1F9D1}',
-      color,
-      order,
-    });
-    await refreshKids();
+  const toggleHaptics = (next: boolean) => {
+    setHapticsOn(next);
+    setHapticsEnabled(next);
   };
 
   const handleExport = async () => {
-    const json = await exportAllData();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `reward-jar-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const json = await exportAllData();
+      const filename = `reward-jar-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+      // On phones and tablets, hand the file to the share sheet ("Save to
+      // Files", AirDrop, ...). Blob downloads are unreliable in an installed
+      // iOS app, and there is no visible downloads folder to find them in.
+      const file = new File([json], filename, { type: 'application/json' });
+      if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'Reward Jar backup' });
+        } catch (error) {
+          // Closing the share sheet is not a failure.
+          if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+        }
+        return;
+      }
+
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Revoking straight away cancels the download in some browsers.
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      showToast({ icon: '\u{1F4E6}', text: 'Backup saved to your downloads' });
+    } catch (error) {
+      console.error('[Reward Jar] Export failed:', error);
+      showToast({ icon: '\u26A0\uFE0F', text: "Couldn't create the backup." });
+    }
   };
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // let the same file be picked again later
     if (!file) return;
-    if (!confirm('This will replace all current data. Continue?')) {
-      e.target.value = '';
-      return;
+    try {
+      setPendingImport(parseBackup(await file.text()));
+      setShowImport(true);
+    } catch (error) {
+      showToast({
+        icon: '⚠️',
+        text: error instanceof BackupError ? error.message : "Couldn't read that file.",
+      });
     }
-    const text = await file.text();
-    await importAllData(text);
-    await refreshKids();
-    await refreshBalance();
-    e.target.value = '';
+  };
+
+  const handleImport = async () => {
+    if (!pendingImport) return;
+    try {
+      await importAllData(pendingImport);
+      showToast({ icon: '✅', text: 'Backup restored' });
+    } catch (error) {
+      // The import runs in one transaction, so a failure leaves the old data untouched.
+      console.error('[Reward Jar] Import failed:', error);
+      showToast({ icon: '⚠️', text: "Couldn't restore that backup. Nothing was changed." });
+    }
   };
 
   const handleReset = async () => {
-    await resetAllData();
-    await seedDatabase();
-    await refreshKids();
-    await refreshBalance();
+    try {
+      await resetToDefaults();
+      showToast({ icon: '✨', text: 'Everything has been reset' });
+    } catch (error) {
+      console.error('[Reward Jar] Reset failed:', error);
+      showToast({ icon: '⚠️', text: "Couldn't reset. Nothing was changed." });
+    }
   };
 
   return (
-    <div className="flex min-h-full flex-col gap-6 pb-6">
-      {/* Header */}
-      <div className="px-5 pt-4">
-        <h1 className="text-2xl font-bold text-text">Settings</h1>
-      </div>
+    <div className="flex flex-1 flex-col gap-6 pb-8">
+      <PageHeader title="Settings" />
 
-      {/* KIDS section */}
-      <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Kids</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
-          {kids.map((kid, i) => (
-            <div
-              key={kid.id}
-              className={`flex items-center gap-3 px-5 py-3 ${
-                i < kids.length - 1 ? 'border-b border-border' : ''
-              }`}
+      <Section title="Kids">
+        {kids.map((kid) => (
+          <button
+            key={kid.id}
+            type="button"
+            onClick={() => setKidForm({ open: true, kid })}
+            className="flex min-h-16 w-full items-center gap-3 px-4 text-left transition-colors active:bg-bg"
+          >
+            <span
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl"
+              style={{ backgroundColor: `${kid.color}26` }}
             >
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-full text-lg"
-                style={{ backgroundColor: kid.color + '20' }}
-              >
-                {kid.avatar}
-              </div>
-              <span className="flex-1 text-sm font-semibold text-text">{kid.name}</span>
-              <button
-                onClick={() => { setEditKid(kid); setShowEditKid(true); }}
-                className="p-1.5 text-text-muted transition-colors active:text-primary"
-              >
-                <Pencil size={16} />
-              </button>
-              {kids.length > 1 && (
-                <button
-                  onClick={() => handleDeleteKid(kid)}
-                  className="p-1.5 text-text-light transition-colors active:text-danger"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-          ))}
-          <button
-            onClick={handleAddKid}
-            className="flex w-full items-center justify-center gap-1.5 border-t border-border py-3 text-sm font-bold text-primary"
-          >
-            + Add Kid
-          </button>
-        </div>
-      </section>
-
-      {/* MANAGE section */}
-      <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Manage</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
-          <button
-            onClick={() => setShowTasks(true)}
-            className="flex w-full items-center justify-between border-b border-border px-5 py-3 text-left"
-          >
-            <span className="text-sm font-semibold text-text">Tasks</span>
+              {kid.avatar}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-text">{kid.name}</span>
+            <span className="text-sm font-extrabold text-star tabular-nums">
+              {balances[kid.id] ?? 0} {STAR}
+            </span>
             <ChevronRight size={18} className="text-text-light" />
           </button>
-          <button
-            onClick={() => setShowRewards(true)}
-            className="flex w-full items-center justify-between px-5 py-3 text-left"
-          >
-            <span className="text-sm font-semibold text-text">Rewards</span>
-            <ChevronRight size={18} className="text-text-light" />
-          </button>
-        </div>
-      </section>
+        ))}
+        {kids.length < MAX_KIDS && (
+          <Row icon={Plus} label="Add a kid" tone="primary" onClick={() => setKidForm({ open: true, kid: null })} />
+        )}
+      </Section>
 
-      {/* PREFERENCES section */}
-      <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Preferences</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
-          <button
-            onClick={toggleSound}
-            className="flex w-full items-center gap-3 px-5 py-3 text-left"
-          >
-            {soundOn ? (
-              <Volume2 size={18} className="text-primary" />
-            ) : (
-              <VolumeX size={18} className="text-text-muted" />
-            )}
-            <span className="flex-1 text-sm font-semibold text-text">Sound Effects</span>
-            <div
-              className="flex h-7 w-12 items-center rounded-full px-0.5 transition-colors duration-200"
-              style={{ backgroundColor: soundOn ? '#7C5CFC' : '#E8E6E1' }}
-            >
-              <div
-                className="h-6 w-6 rounded-full bg-white transition-transform duration-200"
-                style={{ transform: soundOn ? 'translateX(20px)' : 'translateX(0)' }}
-              />
-            </div>
-          </button>
-        </div>
-      </section>
+      <Section title="Manage">
+        <Row icon={CheckCircle2} label="Tasks" chevron onClick={() => setShowTasks(true)} />
+        <Row icon={Gift} label="Rewards" chevron onClick={() => setShowRewards(true)} />
+      </Section>
 
-      {/* DATA section */}
-      <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">Data</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface" style={{ boxShadow: 'var(--shadow-card)' }}>
-          <button
-            onClick={handleExport}
-            className="flex w-full items-center gap-3 border-b border-border px-5 py-3 text-left"
-          >
-            <Download size={18} className="text-text-muted" />
-            <span className="text-sm font-semibold text-text">Export Data</span>
-          </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center gap-3 border-b border-border px-5 py-3 text-left"
-          >
-            <Upload size={18} className="text-text-muted" />
-            <span className="text-sm font-semibold text-text">Import Data</span>
-          </button>
-          <button
-            onClick={() => setShowReset(true)}
-            className="flex w-full items-center gap-3 px-5 py-3 text-left"
-          >
-            <RotateCcw size={18} className="text-danger" />
-            <span className="text-sm font-semibold text-danger">Reset All Data</span>
-          </button>
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json"
-          onChange={handleImport}
-          className="hidden"
-        />
-      </section>
+      <Section title="Preferences">
+        <label className="flex min-h-14 items-center gap-3 px-4">
+          {soundOn ? (
+            <Volume2 size={20} className="text-text-muted" />
+          ) : (
+            <VolumeX size={20} className="text-text-muted" />
+          )}
+          <span className="flex-1 text-[15px] font-bold text-text">Sound effects</span>
+          <Switch checked={soundOn} onChange={toggleSound} label="Sound effects" />
+        </label>
+        <label className="flex min-h-14 items-center gap-3 px-4">
+          <Vibrate size={20} className="text-text-muted" />
+          <span className="flex-1 text-[15px] font-bold text-text">Vibration</span>
+          <Switch checked={hapticsOn} onChange={toggleHaptics} label="Vibration" />
+        </label>
+      </Section>
 
-      {/* ABOUT section */}
-      <section className="px-5">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">About</h2>
-        <div className="overflow-hidden rounded-2xl bg-surface px-4 py-4" style={{ boxShadow: 'var(--shadow-card)' }}>
-          <p className="text-sm font-bold text-text">Reward Jar</p>
-          <p className="text-xs text-text-muted">Version 1.0.0</p>
-          <p className="mt-2 text-xs text-text-light">
-            Made with {'\u2764\u{FE0F}'} for families
-          </p>
-        </div>
-      </section>
-
-      {/* Sheets */}
-      <EditKidSheet
-        open={showEditKid}
-        onClose={() => { setShowEditKid(false); setEditKid(null); }}
-        kid={editKid}
-        onSave={handleSaveKid}
+      <Section title="Your data">
+        <Row icon={Download} label="Export a backup" onClick={handleExport} />
+        <Row icon={Upload} label="Restore from backup" onClick={() => fileInputRef.current?.click()} />
+        <Row icon={RotateCcw} label="Reset everything" tone="danger" onClick={() => setShowReset(true)} />
+      </Section>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        onChange={handleFilePicked}
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
       />
-      <ManageTasksSheet open={showTasks} onClose={() => setShowTasks(false)} />
+
+      <p className="px-6 text-center text-xs leading-relaxed text-text-muted">
+        Reward Jar {__APP_VERSION__}
+        <br />
+        Everything is stored on this device only. Export a backup now and then to keep it safe.
+      </p>
+
+      <KidFormSheet
+        open={kidForm.open}
+        onClose={() => setKidForm((prev) => ({ ...prev, open: false }))}
+        kids={kids}
+        kid={kidForm.kid}
+        onRequestDelete={
+          kids.length > 1
+            ? (kid) => {
+                setKidForm((prev) => ({ ...prev, open: false }));
+                setKidToDelete(kid);
+                setShowDeleteKid(true);
+              }
+            : undefined
+        }
+      />
+
+      <ConfirmSheet
+        open={showDeleteKid}
+        onClose={() => setShowDeleteKid(false)}
+        title={`Delete ${kidToDelete?.name ?? 'kid'}?`}
+        confirmLabel="Delete"
+        danger
+        message={
+          <>
+            {kidToDelete?.name}&rsquo;s jar, star history and personal tasks will be deleted from this device.{' '}
+            <span className="font-bold text-text">This can&rsquo;t be undone.</span>
+          </>
+        }
+        onConfirm={async () => {
+          if (!kidToDelete) return;
+          try {
+            await deleteKid(kidToDelete.id);
+          } catch (error) {
+            console.error('[Reward Jar] Could not delete kid:', error);
+            showToast({ icon: '⚠️', text: "Couldn't delete. Nothing was changed." });
+          }
+        }}
+      />
+
+      <ConfirmSheet
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        title="Restore this backup?"
+        confirmLabel="Replace everything"
+        danger
+        message={
+          pendingImport && (
+            <>
+              The backup has{' '}
+              <span className="font-bold text-text">
+                {pendingImport.kids.map((k) => k.name).join(', ')}
+              </span>
+              , {pendingImport.tasks.length} tasks and {pendingImport.rewards.length} rewards. It will{' '}
+              <span className="font-bold text-text">replace everything</span> currently on this device.
+            </>
+          )
+        }
+        onConfirm={handleImport}
+      />
+
+      <ManageTasksSheet open={showTasks} onClose={() => setShowTasks(false)} kids={kids} />
       <ManageRewardsSheet open={showRewards} onClose={() => setShowRewards(false)} />
-      <ResetConfirmSheet
-        open={showReset}
-        onClose={() => setShowReset(false)}
-        onConfirm={handleReset}
-      />
+      <ResetConfirmSheet open={showReset} onClose={() => setShowReset(false)} onConfirm={handleReset} />
     </div>
   );
 }

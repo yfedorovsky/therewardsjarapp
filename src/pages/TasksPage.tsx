@@ -1,165 +1,77 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
-import FilterChips, { type FilterValue } from '@/components/tasks/FilterChips';
+import FilterChips, { type TaskFilter } from '@/components/tasks/FilterChips';
 import TaskCard from '@/components/tasks/TaskCard';
 import CompleteTaskSheet from '@/components/tasks/CompleteTaskSheet';
-import AddTaskSheet from '@/components/tasks/AddTaskSheet';
+import TaskFormSheet from '@/components/tasks/TaskFormSheet';
+import PageHeader from '@/components/shared/PageHeader';
+import EmptyState from '@/components/shared/EmptyState';
+import Button from '@/components/shared/Button';
+import Fab from '@/components/shared/Fab';
 import { useKids } from '@/hooks/useKids';
-import { db, createTask, createCompletion } from '@/lib/db';
+import { activeTasksQuery } from '@/lib/db';
 import type { Task } from '@/lib/types';
 
-const HOUSEHOLD_ID = 'household-1';
-
 export default function TasksPage() {
-  const { kids, selectedKid, refreshBalance } = useKids();
-  const [filter, setFilter] = useState<FilterValue>('all');
+  const { kids, selectedKid } = useKids();
+  const [filter, setFilter] = useState<TaskFilter>('all');
+  // The tapped task stays set after the sheet closes so it can animate out.
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showComplete, setShowComplete] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
 
-  const tasks = useLiveQuery(
-    () => db.tasks.where('householdId').equals(HOUSEHOLD_ID).filter((t) => t.isActive).toArray(),
-    [],
-    [] as Task[],
-  );
+  const tasks = useLiveQuery(activeTasksQuery, []);
 
-  // Filter tasks
-  const filteredTasks = tasks.filter((task) => {
-    if (filter === 'all') return true;
-    if (filter === 'household') return task.category === 'household';
-    // Kid filter: show tasks assigned to that kid + all household tasks
-    return task.assignedKidId === filter || task.category === 'household';
+  const kidById = new Map(kids.map((k) => [k.id, k]));
+  // A filter pointing at a kid who has since been deleted behaves like "All".
+  const filterKid = kidById.get(filter) ?? null;
+  const visibleTasks = tasks?.filter((task) => {
+    if (!filterKid) return true;
+    const owner = task.assignedKidId && kidById.has(task.assignedKidId) ? task.assignedKidId : null;
+    return owner === null || owner === filterKid.id;
   });
 
-  const getSubtitle = (task: Task) => {
-    if (task.assignedKidId) {
-      const kid = kids.find((k) => k.id === task.assignedKidId);
-      return kid ? `${kid.name} only` : 'Personal';
-    }
-    return 'Everyone';
-  };
-
-  // Determine which kid gets points:
-  // 1. Task assigned to a specific kid → always that kid
-  // 2. Filter is set to a specific kid → use that kid
-  // 3. Otherwise (All / Household) → globally selected kid from Home
-  const filterKid = kids.find((k) => k.id === filter) ?? null;
-  const targetKid = selectedTask?.assignedKidId
-    ? kids.find((k) => k.id === selectedTask.assignedKidId) ?? selectedKid
-    : filterKid ?? selectedKid;
-
-  const handleCompleteTask = async () => {
-    if (!selectedTask || !targetKid) return;
-    await createCompletion({
-      id: `completion-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      taskId: selectedTask.id,
-      kidId: targetKid.id,
-      pointsAwarded: selectedTask.points,
-      completedAt: Date.now(),
-    });
-    await refreshBalance();
-  };
-
-  const handleAddTask = async (data: {
-    title: string;
-    points: number;
-    icon: string;
-    category: 'household' | 'personal';
-    assignedKidId?: string;
-  }) => {
-    await createTask({
-      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      householdId: HOUSEHOLD_ID,
-      title: data.title,
-      points: data.points,
-      icon: data.icon,
-      category: data.category,
-      assignedKidId: data.assignedKidId,
-      isActive: true,
-      createdAt: Date.now(),
-    });
-  };
-
   return (
-    <div className="flex min-h-full flex-col pb-2">
-      {/* Header */}
-      <div className="px-5 pt-4 pb-2">
-        <h1 className="text-2xl font-bold text-text">Tasks</h1>
-      </div>
+    <div className="flex flex-1 flex-col">
+      <PageHeader title="Tasks" />
 
-      {/* Filters */}
-      <FilterChips kids={kids} value={filter} onChange={setFilter} />
+      {kids.length > 1 && <FilterChips kids={kids} value={filterKid?.id ?? 'all'} onChange={setFilter} />}
 
-      {/* Task list */}
-      <div className="flex flex-1 flex-col gap-2 px-5 pt-1">
-        {filteredTasks.length === 0 ? (
-          <motion.div
-            className="flex flex-1 flex-col items-center justify-center gap-2"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-          >
-            <motion.span
-              className="text-3xl"
-              animate={{ y: [0, -6, 0] }}
-              transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              {'\u{1F4CB}'}
-            </motion.span>
-            <p className="text-sm text-text-muted">No tasks found</p>
-          </motion.div>
-        ) : (
-          filteredTasks.map((task, i) => (
-            <motion.div
-              key={task.id}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04, duration: 0.2 }}
-            >
+      {visibleTasks?.length === 0 ? (
+        <EmptyState
+          icon={'\u{1F4CB}'}
+          title={filterKid ? `No tasks for ${filterKid.name} yet` : 'No tasks yet'}
+          hint="Add things like brushing teeth or tidying up, and how many stars they earn."
+          action={<Button onClick={() => setShowAdd(true)}>Add a task</Button>}
+        />
+      ) : (
+        <ul className="flex flex-col gap-2.5 px-5 pb-24">
+          {visibleTasks?.map((task) => (
+            <li key={task.id}>
               <TaskCard
                 task={task}
-                subtitle={getSubtitle(task)}
+                assignedKid={task.assignedKidId ? kidById.get(task.assignedKidId) : undefined}
                 onTap={() => {
                   setSelectedTask(task);
                   setShowComplete(true);
                 }}
               />
-            </motion.div>
-          ))
-        )}
-      </div>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      {/* FAB */}
-      <motion.button
-        onClick={() => setShowAdd(true)}
-        whileTap={{ scale: 0.9 }}
-        className="fixed bottom-20 right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-white"
-        style={{ boxShadow: '0 4px 14px rgba(124, 92, 252, 0.35)' }}
-      >
-        <Plus size={26} strokeWidth={2.5} />
-      </motion.button>
+      <Fab label="Add task" onClick={() => setShowAdd(true)} />
 
-      {/* Complete task sheet */}
       <CompleteTaskSheet
         open={showComplete}
-        onClose={() => {
-          setShowComplete(false);
-          setSelectedTask(null);
-        }}
+        onClose={() => setShowComplete(false)}
         task={selectedTask}
-        kidName={targetKid?.name ?? ''}
-        onConfirm={handleCompleteTask}
+        kids={kids}
+        defaultKidId={filterKid?.id ?? selectedKid?.id ?? null}
       />
 
-      {/* Add task sheet */}
-      <AddTaskSheet
-        open={showAdd}
-        onClose={() => setShowAdd(false)}
-        kids={kids}
-        onSave={handleAddTask}
-      />
+      <TaskFormSheet open={showAdd} onClose={() => setShowAdd(false)} kids={kids} />
     </div>
   );
 }

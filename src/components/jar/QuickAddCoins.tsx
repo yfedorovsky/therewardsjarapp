@@ -1,177 +1,223 @@
-import { useState, useRef, useCallback } from 'react';
-import { motion, AnimatePresence, type PanInfo } from 'framer-motion';
-import { hapticMedium } from '@/lib/haptics';
-import { playCoinTap } from '@/lib/sounds';
+import { useRef } from 'react';
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { COIN_DENOMINATIONS } from '@/lib/constants';
+import { hapticLight, hapticMedium } from '@/lib/haptics';
+import { playCoinTap, playKidSwitch, playSadTap } from '@/lib/sounds';
 
-const DENOMINATIONS = [
-  { value: 5, color: '#FFD966', border: '#D4B44A', label: '+5' },
-  { value: 10, color: '#FF8C42', border: '#D46E2A', label: '+10' },
-  { value: 20, color: '#4ECDC4', border: '#38A89D', label: '+20' },
-];
+/** Which side of the tray is showing: star coins that add, or sad coins that take away. */
+export type CoinMode = 'add' | 'remove';
 
 export interface CoinOrigin {
+  /** Viewport coordinates the coin should fly from. */
   x: number;
   y: number;
-  value: number;
+  /** Colours of the coin that was thrown. */
+  color: string;
+  border: string;
 }
 
 interface QuickAddCoinsProps {
-  onAdd: (points: number, origin?: CoinOrigin) => void;
-  onCustom: () => void;
-  onDragStateChange?: (dragging: boolean) => void;
+  mode: CoinMode;
+  onModeChange: (mode: CoinMode) => void;
+  /** Sad coins worth more than this are dimmed: a jar can't go below zero. */
+  balance: number;
+  /** Called with a signed amount: positive from star coins, negative from sad coins. */
+  onCoin: (delta: number, origin: CoinOrigin) => void;
+  /** Whether a viewport point is over the jar (the drop target). */
+  isOverJar: (x: number, y: number) => boolean;
+  onDragStateChange: (dragging: boolean) => void;
 }
 
-interface FloatingText {
-  id: number;
-  value: number;
-  x: number;
-}
+const SAD_COIN = { color: '#F4513B', border: '#B8261C', face: '#7A1410' };
+const STAR_PATH = 'M10 1 L12.5 7.2 L19 7.8 L14 12.2 L15.5 18.6 L10 15.2 L4.5 18.6 L6 12.2 L1 7.8 L7.5 7.2 Z';
 
-/** Small stacked coin pile for a denomination button */
-function CoinStack({ color, border, label }: { color: string; border: string; label: string }) {
-  const stackCoins = [
-    { dy: 6, dx: 2, opacity: 0.5 },
-    { dy: 3, dx: 1, opacity: 0.7 },
-    { dy: 0, dx: 0, opacity: 1 },
-  ];
+const STACK = [
+  { dy: 6, dx: 2, opacity: 0.5 },
+  { dy: 3, dx: 1, opacity: 0.7 },
+  { dy: 0, dx: 0, opacity: 1 },
+];
 
+/** Small stacked coin pile. Vector artwork, so it stays crisp on 3x screens. */
+function CoinStack({ color, border, sad }: { color: string; border: string; sad: boolean }) {
   return (
-    <div className="relative" style={{ width: 56, height: 62 }}>
-      {stackCoins.map((sc, i) => (
+    <div className="relative h-[62px] w-14">
+      {STACK.map((coin, i) => (
         <div
           key={i}
-          className="absolute left-0 top-0 flex items-center justify-center rounded-full"
+          className="absolute top-0 left-0 flex h-14 w-14 items-center justify-center rounded-full"
           style={{
-            width: 56,
-            height: 56,
-            transform: `translate(${sc.dx}px, ${sc.dy}px)`,
+            transform: `translate(${coin.dx}px, ${coin.dy}px)`,
             background: color,
             border: `2px solid ${border}`,
-            opacity: sc.opacity,
-            zIndex: i,
+            opacity: coin.opacity,
           }}
         >
-          {i === stackCoins.length - 1 && (
-            <>
-              {/* Star emblem behind label */}
-              <svg
-                viewBox="0 0 20 20"
-                width="32"
-                height="32"
-                className="absolute"
-                style={{ opacity: 0.2 }}
-              >
-                <path
-                  d="M10 1 L12.5 7.2 L19 7.8 L14 12.2 L15.5 18.6 L10 15.2 L4.5 18.6 L6 12.2 L1 7.8 L7.5 7.2 Z"
-                  fill="white"
-                />
+          {i === STACK.length - 1 &&
+            (sad ? (
+              <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke={SAD_COIN.face} strokeLinecap="round">
+                <path d="M9.5 16.8 L16 14.2 M30.5 16.8 L24 14.2" strokeWidth="2.4" />
+                <ellipse cx="14" cy="21.5" rx="2.2" ry="2.8" fill={SAD_COIN.face} stroke="none" />
+                <ellipse cx="26" cy="21.5" rx="2.2" ry="2.8" fill={SAD_COIN.face} stroke="none" />
+                <path d="M13.5 31.5 Q20 25.5 26.5 31.5" strokeWidth="2.6" />
               </svg>
-              <span className="relative z-10 text-sm font-extrabold text-white" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.3)' }}>
-                {label}
-              </span>
-            </>
-          )}
+            ) : (
+              <svg viewBox="0 0 20 20" width="32" height="32">
+                <path d={STAR_PATH} fill="rgba(255,255,255,0.85)" />
+              </svg>
+            ))}
         </div>
       ))}
     </div>
   );
 }
 
-export default function QuickAddCoins({ onAdd, onCustom, onDragStateChange }: QuickAddCoinsProps) {
-  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
-  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+/**
+ * The coin tray. Tap a coin or drag it into the jar; swipe the tray sideways
+ * to flip between star coins (add) and sad coins (take away).
+ */
+export default function QuickAddCoins({
+  mode,
+  onModeChange,
+  balance,
+  onCoin,
+  isOverJar,
+  onDragStateChange,
+}: QuickAddCoinsProps) {
+  // A drag that ends over its own button still fires `click`; this tells the two apart.
+  const dragged = useRef(false);
+  const removing = mode === 'remove';
 
-  const spawnFloat = useCallback((value: number, index: number) => {
-    const id = Date.now() + Math.random();
-    const x = index * 80;
-    setFloatingTexts((prev) => [...prev, { id, value, x }]);
-    setTimeout(() => {
-      setFloatingTexts((prev) => prev.filter((f) => f.id !== id));
-    }, 600);
-  }, []);
-
-  const getOrigin = (index: number, value: number): CoinOrigin | undefined => {
-    const btn = buttonRefs.current[index];
-    if (!btn) return undefined;
-    const rect = btn.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, value };
+  const switchMode = (next: CoinMode) => {
+    if (next === mode) return;
+    hapticLight();
+    playKidSwitch();
+    onModeChange(next);
   };
 
-  const handleTap = (value: number, index: number) => {
+  // Sideways swipe anywhere on the tray — including one that starts on a coin.
+  const handlePanEnd = (_: unknown, info: PanInfo) => {
+    const { x, y } = info.offset;
+    const sideways = Math.abs(x) > Math.abs(y) * 1.5;
+    const farEnough = Math.abs(x) > 44 || (Math.abs(x) > 16 && Math.abs(info.velocity.x) > 350);
+    if (sideways && farEnough) switchMode(x < 0 ? 'remove' : 'add');
+  };
+
+  type Coin = (typeof COIN_DENOMINATIONS)[number];
+
+  const fire = (coin: Coin, x: number, y: number) => {
     hapticMedium();
-    playCoinTap();
-    onAdd(value, getOrigin(index, value));
-    spawnFloat(value, index);
+    if (removing) playSadTap();
+    else playCoinTap();
+    const colors = removing ? SAD_COIN : coin;
+    onCoin(removing ? -coin.value : coin.value, { x, y, color: colors.color, border: colors.border });
   };
 
-  const handleDragEnd = (value: number, index: number, _: unknown, info: PanInfo) => {
-    onDragStateChange?.(false);
-    if (info.offset.y < -80) {
-      hapticMedium();
-      playCoinTap();
-      onAdd(value, getOrigin(index, value));
-      spawnFloat(value, index);
-    }
+  const handleClick = (coin: Coin, button: HTMLButtonElement) => {
+    if (dragged.current) return;
+    const rect = (button.firstElementChild ?? button).getBoundingClientRect();
+    fire(coin, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
+
+  const handleDragEnd = (coin: Coin, info: PanInfo) => {
+    onDragStateChange(false);
+    if (isOverJar(info.point.x, info.point.y)) fire(coin, info.point.x, info.point.y);
   };
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      {/* Floating +N texts */}
-      <div className="relative h-6 w-[240px]">
-        <AnimatePresence>
-          {floatingTexts.map((ft) => (
-            <motion.span
-              key={ft.id}
-              initial={{ opacity: 1, y: 0, x: ft.x + 20 }}
-              animate={{ opacity: 0, y: -25 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
-              className="pointer-events-none absolute text-base font-extrabold text-gold"
-            >
-              +{ft.value}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
+    <motion.div
+      onPanEnd={handlePanEnd}
+      // pan-y: the page may still scroll vertically, sideways movement is ours.
+      className="touch-pan-y overflow-hidden rounded-3xl px-5 pt-3.5 pb-1.5 transition-[background-color,box-shadow] duration-300"
+      style={{
+        backgroundColor: removing ? 'rgba(255, 64, 88, 0.3)' : 'rgba(255, 255, 255, 0.14)',
+        boxShadow: removing
+          ? 'inset 0 0 0 1.5px rgba(255, 170, 182, 0.65), 0 0 30px rgba(255, 64, 88, 0.5)'
+          : 'inset 0 0 0 1.5px rgba(255, 255, 255, 0)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+      }}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={mode}
+          initial={{ opacity: 0, x: removing ? 36 : -36 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: removing ? 36 : -36 }}
+          transition={{ duration: 0.14, ease: 'easeOut' }}
+          className="flex items-start justify-center gap-4"
+        >
+          {COIN_DENOMINATIONS.map((coin, index) => {
+            const unaffordable = removing && balance < coin.value;
+            return (
+              <motion.button
+                key={coin.value}
+                type="button"
+                aria-label={`${removing ? 'Remove' : 'Add'} ${coin.value} stars`}
+                aria-disabled={unaffordable}
+                drag
+                dragSnapToOrigin
+                dragElastic={0.6}
+                whileTap={{ scale: 0.92 }}
+                whileDrag={{ scale: 1.12, zIndex: 20 }}
+                onPointerDown={() => {
+                  dragged.current = false;
+                }}
+                onDragStart={() => {
+                  dragged.current = true;
+                  onDragStateChange(true);
+                }}
+                onDragEnd={(_, info) => handleDragEnd(coin, info)}
+                onClick={(e) => handleClick(coin, e.currentTarget)}
+                className={`relative flex w-[68px] touch-none flex-col items-center rounded-2xl select-none ${
+                  unaffordable ? 'opacity-40' : ''
+                }`}
+              >
+                {/* The idle bob lives on a child: a CSS animation on the button itself
+                    would override the transform that drag applies. */}
+                <div
+                  className="coin-stack-bob"
+                  style={
+                    { '--bob-dur': `${2.8 + index * 0.5}s`, '--bob-delay': `${index * 0.6}s` } as React.CSSProperties
+                  }
+                >
+                  <CoinStack
+                    color={removing ? SAD_COIN.color : coin.color}
+                    border={removing ? SAD_COIN.border : coin.border}
+                    sad={removing}
+                  />
+                </div>
+                <span
+                  className="mt-1 text-base leading-none font-extrabold text-white tabular-nums"
+                  style={{ textShadow: '0 1px 3px rgba(0,0,0,0.3)' }}
+                >
+                  {removing ? '−' : '+'}
+                  {coin.value}
+                </span>
+              </motion.button>
+            );
+          })}
+        </motion.div>
+      </AnimatePresence>
 
-      {/* Frosted shelf with coin stacks */}
-      <div
-        className="flex items-end justify-center gap-5 rounded-2xl px-6 py-3"
-        style={{
-          background: 'rgba(255,255,255,0.12)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        }}
-      >
-        {DENOMINATIONS.map((denom, index) => (
-          <motion.button
-            key={denom.value}
-            ref={(el) => { buttonRefs.current[index] = el; }}
-            whileTap={{ scaleY: 0.9, scaleX: 1.02 }}
-            drag
-            dragSnapToOrigin
-            dragElastic={0.6}
-            onDragStart={() => onDragStateChange?.(true)}
-            onDragEnd={(e, info) => handleDragEnd(denom.value, index, e, info)}
-            onClick={() => handleTap(denom.value, index)}
-            className="coin-stack-bob select-none touch-none"
-            style={{
-              '--bob-dur': `${2.8 + index * 0.5}s`,
-              '--bob-delay': `${index * 0.6}s`,
-            } as React.CSSProperties}
+      {/* Page dots: the iOS cue for "swipe sideways". Also tappable. */}
+      <div className="mt-1 flex justify-center" role="group" aria-label="Coin tray side">
+        {(['add', 'remove'] as const).map((side) => (
+          <button
+            key={side}
+            type="button"
+            aria-pressed={mode === side}
+            aria-label={side === 'add' ? 'Star coins (add stars)' : 'Sad coins (take stars away)'}
+            onClick={() => switchMode(side)}
+            className="flex h-7 w-8 items-center justify-center"
           >
-            <CoinStack color={denom.color} border={denom.border} label={denom.label} />
-          </motion.button>
+            <span
+              className={`h-[7px] w-[7px] rounded-full transition-colors duration-200 ${
+                mode === side ? 'bg-white' : 'bg-white/35'
+              }`}
+            />
+          </button>
         ))}
       </div>
-
-      {/* Custom amount link */}
-      <button
-        onClick={onCustom}
-        className="text-xs font-semibold text-white/50 underline underline-offset-2 decoration-white/30"
-      >
-        Add custom amount
-      </button>
-    </div>
+    </motion.div>
   );
 }

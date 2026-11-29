@@ -1,10 +1,10 @@
-import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import BottomSheet from '@/components/shared/BottomSheet';
-import { db, updateReward, deleteReward } from '@/lib/db';
+import ManageListSheet from './ManageListSheet';
+import RewardFormSheet from '@/components/rewards/RewardFormSheet';
+import { db, saveReward } from '@/lib/db';
+import { HOUSEHOLD_ID, STAR } from '@/lib/constants';
 import type { Reward } from '@/lib/types';
-
-const HOUSEHOLD_ID = 'household-1';
 
 interface ManageRewardsSheetProps {
   open: boolean;
@@ -13,60 +13,40 @@ interface ManageRewardsSheetProps {
 
 export default function ManageRewardsSheet({ open, onClose }: ManageRewardsSheetProps) {
   const rewards = useLiveQuery(
-    () => db.rewards.where('householdId').equals(HOUSEHOLD_ID).toArray(),
+    () => db.rewards.where('householdId').equals(HOUSEHOLD_ID).sortBy('pointsCost'),
     [],
-    [] as Reward[],
   );
+  const [editing, setEditing] = useState<Reward | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
-  const handleToggle = async (reward: Reward) => {
-    await updateReward(reward.id, { isActive: !reward.isActive });
-  };
-
-  const handleDelete = async (id: string) => {
-    await deleteReward(id);
+  const find = (id: string) => rewards?.find((r) => r.id === id);
+  const openForm = (reward: Reward | null) => {
+    setEditing(reward);
+    setFormOpen(true);
   };
 
   return (
-    <BottomSheet open={open} onClose={onClose}>
-      <h2 className="text-lg font-bold text-text">Manage Rewards</h2>
-      <div className="mt-3 max-h-[50vh] overflow-y-auto">
-        {rewards.length === 0 ? (
-          <p className="py-6 text-center text-sm text-text-muted">No rewards</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {rewards.map((reward) => (
-              <div
-                key={reward.id}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${
-                  reward.isActive ? '' : 'opacity-40'
-                }`}
-              >
-                <span className="text-lg">{reward.icon}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="truncate text-sm font-semibold text-text">{reward.title}</p>
-                  <p className="text-xs text-text-muted">{reward.pointsCost} pts</p>
-                </div>
-                <button
-                  onClick={() => handleToggle(reward)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                    reward.isActive
-                      ? 'bg-success/15 text-success'
-                      : 'bg-bg text-text-muted'
-                  }`}
-                >
-                  {reward.isActive ? 'Active' : 'Off'}
-                </button>
-                <button
-                  onClick={() => handleDelete(reward.id)}
-                  className="text-text-light transition-colors active:text-danger"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </BottomSheet>
+    <ManageListSheet
+      open={open}
+      onClose={onClose}
+      title="Rewards"
+      emptyText="No rewards yet."
+      addLabel="Add a reward"
+      rows={rewards?.map((reward) => ({
+        id: reward.id,
+        icon: reward.icon,
+        title: reward.title,
+        detail: `${reward.pointsCost} ${STAR}`,
+        isActive: reward.isActive,
+      }))}
+      onAdd={() => openForm(null)}
+      onEdit={(id) => openForm(find(id) ?? null)}
+      onToggle={(id, isActive) => {
+        const reward = find(id);
+        if (reward) void saveReward({ ...reward, isActive });
+      }}
+    >
+      <RewardFormSheet open={formOpen} onClose={() => setFormOpen(false)} reward={editing} />
+    </ManageListSheet>
   );
 }

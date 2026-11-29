@@ -1,158 +1,164 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { motion } from 'framer-motion';
 import BottomSheet from '@/components/shared/BottomSheet';
-import { useToast } from '@/components/shared/Toast';
-import { hapticSuccess, hapticMedium } from '@/lib/haptics';
-import { playSuccess, playError } from '@/lib/sounds';
-import type { Reward } from '@/lib/types';
+import Button from '@/components/shared/Button';
+import { useToast } from '@/hooks/useToast';
+import { InsufficientStarsError, redeemReward, removeRedemption } from '@/lib/db';
+import { hapticMedium, hapticSuccess } from '@/lib/haptics';
+import { playError, playSuccess } from '@/lib/sounds';
+import { STAR } from '@/lib/constants';
+import type { Kid, Reward } from '@/lib/types';
 
 interface RedeemSheetProps {
   open: boolean;
   onClose: () => void;
   reward: Reward | null;
-  kidName: string;
+  kid: Kid | null;
   balance: number;
-  onConfirm: () => Promise<void>;
 }
 
-const CELEBRATION_EMOJIS = ['\u{1F389}', '\u{2B50}', '\u{1F31F}', '\u{1F38A}', '\u{2728}', '\u{1F388}'];
+const CONFETTI = [
+  { emoji: '\u{1F389}', rise: 96 },
+  { emoji: '\u{2B50}', rise: 70 },
+  { emoji: '\u{1F31F}', rise: 88 },
+  { emoji: '\u{1F38A}', rise: 64 },
+  { emoji: '\u{2728}', rise: 92 },
+  { emoji: '\u{1F388}', rise: 76 },
+];
 
-export default function RedeemSheet({ open, onClose, reward, kidName, balance, onConfirm }: RedeemSheetProps) {
-  const [state, setState] = useState<'idle' | 'celebrating'>('idle');
+export default function RedeemSheet({ open, onClose, reward, kid, balance }: RedeemSheetProps) {
+  return (
+    <BottomSheet open={open && reward !== null && kid !== null} onClose={onClose} title="Redeem reward">
+      {reward && kid && <Redeem reward={reward} kid={kid} balance={balance} onClose={onClose} />}
+    </BottomSheet>
+  );
+}
+
+function Redeem({
+  reward,
+  kid,
+  balance,
+  onClose,
+}: {
+  reward: Reward;
+  kid: Kid;
+  balance: number;
+  onClose: () => void;
+}) {
   const { showToast } = useToast();
+  const [phase, setPhase] = useState<'confirm' | 'saving' | 'done'>('confirm');
 
-  if (!reward) return null;
+  const shortBy = reward.pointsCost - balance;
+  const canAfford = shortBy <= 0;
 
-  const canAfford = balance >= reward.pointsCost;
-  const balanceAfter = balance - reward.pointsCost;
+  const close = useEffectEvent(onClose);
+  useEffect(() => {
+    if (phase !== 'done') return;
+    const timer = window.setTimeout(close, 1300);
+    return () => window.clearTimeout(timer);
+  }, [phase]);
 
-  const handleRedeem = async () => {
-    if (!canAfford) {
+  const redeem = async () => {
+    if (phase !== 'confirm') return;
+    setPhase('saving');
+    try {
+      const redemptionId = await redeemReward(reward, kid.id);
+      hapticSuccess();
+      playSuccess();
+      setPhase('done');
+      showToast({
+        icon: reward.icon,
+        text: `${kid.name} redeemed ${reward.title}`,
+        action: { label: 'Undo', onPress: () => void removeRedemption(redemptionId) },
+      });
+    } catch (error) {
       hapticMedium();
       playError();
-      return;
+      setPhase('confirm');
+      if (!(error instanceof InsufficientStarsError)) {
+        console.error('[Reward Jar] Could not redeem:', error);
+        showToast({ icon: '⚠️', text: "Couldn't save that. Try again." });
+      }
     }
-    await onConfirm();
-    hapticSuccess();
-    playSuccess();
-    setState('celebrating');
-    showToast('\u{1F381}', `${kidName} earned ${reward.title}!`);
-    setTimeout(() => {
-      setState('idle');
-      onClose();
-    }, 1200);
   };
 
-  const handleClose = () => {
-    setState('idle');
-    onClose();
-  };
+  if (phase === 'done') {
+    return (
+      <div className="relative flex flex-col items-center py-8">
+        {CONFETTI.map((piece, i) => (
+          <motion.span
+            key={i}
+            initial={{ opacity: 1, y: 0, x: (i - 2.5) * 26, scale: 0.5 }}
+            animate={{ opacity: 0, y: -piece.rise, scale: 1, rotate: i % 2 === 0 ? 20 : -20 }}
+            transition={{ duration: 1, ease: 'easeOut', delay: i * 0.06 }}
+            className="pointer-events-none absolute text-2xl"
+            aria-hidden="true"
+          >
+            {piece.emoji}
+          </motion.span>
+        ))}
+
+        <motion.span
+          initial={{ scale: 0 }}
+          animate={{ scale: [0, 1.3, 1] }}
+          transition={{ duration: 0.4, times: [0, 0.6, 1] }}
+          className="text-6xl"
+        >
+          {reward.icon}
+        </motion.span>
+        <p className="mt-3 text-lg font-extrabold text-text">Enjoy, {kid.name}!</p>
+        <p className="text-sm text-text-muted">{reward.title}</p>
+      </div>
+    );
+  }
 
   return (
-    <BottomSheet open={open} onClose={handleClose}>
-      <AnimatePresence mode="wait">
-        {state === 'celebrating' ? (
-          <motion.div
-            key="celebrate"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="relative flex flex-col items-center py-8"
-          >
-            {/* Floating emoji particles */}
-            {CELEBRATION_EMOJIS.map((emoji, i) => (
-              <motion.span
-                key={i}
-                initial={{
-                  opacity: 1,
-                  y: 0,
-                  x: (i - 2.5) * 24,
-                  scale: 0.5,
-                }}
-                animate={{
-                  opacity: 0,
-                  y: -60 - Math.random() * 40,
-                  scale: 1,
-                  rotate: (i % 2 === 0 ? 1 : -1) * 20,
-                }}
-                transition={{ duration: 1, ease: 'easeOut', delay: i * 0.06 }}
-                className="pointer-events-none absolute text-2xl"
-              >
-                {emoji}
-              </motion.span>
-            ))}
+    <>
+      <div className="flex items-center gap-3 rounded-2xl bg-bg p-3">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface text-2xl">
+          {reward.icon}
+        </div>
+        <p className="min-w-0 flex-1 text-base leading-snug font-bold text-text">{reward.title}</p>
+        <span className="shrink-0 text-base font-extrabold text-star">
+          {reward.pointsCost} {STAR}
+        </span>
+      </div>
 
-            <motion.span
-              initial={{ scale: 0 }}
-              animate={{ scale: [0, 1.3, 1] }}
-              transition={{ duration: 0.4, times: [0, 0.6, 1] }}
-              className="text-5xl"
-            >
-              {'\u{1F389}'}
-            </motion.span>
-            <p className="mt-3 text-lg font-bold text-text">Redeemed!</p>
-            <p className="text-sm text-text-muted">{kidName} earned {reward.title}</p>
-          </motion.div>
-        ) : (
-          <motion.div key="confirm" initial={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {/* Reward icon + title */}
-            <div className="flex items-center gap-3">
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-full text-2xl"
-                style={{ backgroundColor: '#F3F0FF' }}
-              >
-                {reward.icon}
-              </div>
-              <div>
-                <p className="text-lg font-bold text-text">{reward.title}</p>
-                <p className="text-sm font-extrabold text-amber-600">
-                  {reward.pointsCost} {'\u2B50'}
-                </p>
-              </div>
-            </div>
+      <dl className="mt-4 flex flex-col gap-1.5 px-1 text-[15px]">
+        <div className="flex items-center justify-between">
+          <dt className="text-text-muted">{kid.name} has</dt>
+          <dd className="font-bold text-text tabular-nums">
+            {balance} {STAR}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between">
+          <dt className="text-text-muted">This costs</dt>
+          <dd className="font-bold text-text tabular-nums">
+            &minus;{reward.pointsCost} {STAR}
+          </dd>
+        </div>
+        <div className="mt-1 flex items-center justify-between border-t border-border pt-2.5">
+          <dt className="font-bold text-text">{canAfford ? 'Left after' : 'Still needed'}</dt>
+          <dd className={`font-extrabold tabular-nums ${canAfford ? 'text-text' : 'text-danger'}`}>
+            {Math.abs(shortBy)} {STAR}
+          </dd>
+        </div>
+      </dl>
 
-            {/* Balance breakdown */}
-            <div className="mt-5 rounded-xl bg-bg px-4 py-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-text-muted">Current balance</span>
-                <span className="font-bold text-text">{balance} pts</span>
-              </div>
-              <div className="flex items-center justify-between text-sm mt-1">
-                <span className="text-text-muted">Cost</span>
-                <span className="font-bold text-danger">-{reward.pointsCost} pts</span>
-              </div>
-              <div className="mt-2 border-t border-border pt-2 flex items-center justify-between text-sm">
-                <span className="font-semibold text-text-muted">After</span>
-                <span className={`font-extrabold ${canAfford ? 'text-text' : 'text-danger'}`}>
-                  {balanceAfter} pts
-                </span>
-              </div>
-            </div>
-
-            {/* Confirmation text */}
-            <p className="mt-4 text-center text-sm text-text-muted">
-              Redeem for <span className="font-bold text-text">{kidName}</span>?
-            </p>
-
-            {/* Buttons */}
-            <div className="mt-4 flex gap-3">
-              <button
-                onClick={handleClose}
-                className="flex-1 rounded-xl border border-border bg-surface py-3 text-sm font-bold text-text-muted"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRedeem}
-                disabled={!canAfford}
-                className="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-white transition-opacity disabled:opacity-40 active:brightness-95"
-              >
-                Redeem {'\u{1F389}'}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </BottomSheet>
+      {canAfford ? (
+        <div className="mt-6 flex gap-3">
+          <Button variant="secondary" className="flex-1" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button className="flex-[2]" disabled={phase === 'saving'} onClick={redeem}>
+            Redeem for {kid.name}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="secondary" className="mt-6 w-full" onClick={onClose}>
+          Keep saving
+        </Button>
+      )}
+    </>
   );
 }

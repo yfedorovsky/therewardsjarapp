@@ -1,16 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  /* Primary palette */
+  /* Brand */
   --color-primary: #7C5CFC;
   --color-primary-light: #9B82FD;
   --color-primary-dark: #6344E0;
+  --color-primary-soft: #F1EEFF;
   --color-gold: #FFD966;
-  --color-gold-light: #FFE699;
-
-  /* Kid colors */
-  --color-kid-blue: #4F8EF7;
-  --color-kid-pink: #F76FAB;
+  --color-star: #B45309;
 
   /* Surfaces */
   --color-bg: #F8F7F4;
@@ -19,109 +16,151 @@
   /* Text */
   --color-text: #1A1A2E;
   --color-text-muted: #6B7280;
-  --color-text-light: #9CA3AF;
+  --color-text-light: #8B90A0;
 
-  /* Borders & utility */
+  /* Borders & status */
   --color-border: #E8E6E1;
   --color-success: #34D399;
-  --color-warning: #FBBF24;
-  --color-danger: #F87171;
+  --color-success-strong: #047857;
+  --color-danger: #DC2626;
 
-  /* Shadows */
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
-  --shadow-nav: 0 -1px 3px rgba(0, 0, 0, 0.04);
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(26, 26, 46, 0.04), 0 4px 14px rgba(26, 26, 46, 0.05);
+  --shadow-nav: 0 -1px 0 rgba(26, 26, 46, 0.05), 0 -6px 18px rgba(26, 26, 46, 0.04);
+  --shadow-sheet: 0 -8px 32px rgba(26, 26, 46, 0.14);
+  --shadow-fab: 0 6px 18px rgba(124, 92, 252, 0.4);
+  --shadow-toast: 0 6px 24px rgba(26, 26, 46, 0.14), 0 1px 4px rgba(26, 26, 46, 0.06);
 
-  /* Font */
-  --font-sans: 'Nunito', system-ui, -apple-system, sans-serif;
-}
-
-html, body, #root {
-  height: 100%;
-  height: 100dvh;
-  margin: 0;
-  padding: 0;
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  font-family: var(--font-sans);
-  font-weight: 400;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-tap-highlight-color: transparent;
-  overscroll-behavior: none;
-  overflow: hidden;
+  --font-sans: 'Nunito Variable', 'Nunito', system-ui, -apple-system, sans-serif;
 }
 
-#root {
-  display: flex;
-  flex-direction: column;
+/*
+ * Everything below lives in a cascade layer on purpose: unlayered rules beat
+ * Tailwind's utility layer, so an unlayered `button { padding: 0 }` silently
+ * strips the padding/background off every styled button in the app.
+ */
+@layer base {
+  html, body, #root {
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    overflow: hidden;
+    /* App chrome isn't selectable text: a long press (e.g. while dragging a
+       coin) shouldn't start a selection or open the iOS callout menu. */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+  }
+
+  button {
+    cursor: pointer;
+    /* No double-tap zoom, so rapid coin taps register without disabling pinch zoom. */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  input:focus-visible {
+    outline: none;
+  }
 }
 
-/* Remove default button styles for clean tap targets */
-button {
-  border: none;
-  background: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+@layer components {
+  /* Scroll containers without visible scrollbars */
+  .scroll-area {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scroll-chips {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .scroll-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* A coin dropping into the jar. Runs once when the coin mounts. */
+  .coin-drop {
+    animation: coin-drop 0.42s cubic-bezier(0.3, 0.7, 0.4, 1.15) both;
+    animation-delay: var(--drop-delay, 0s);
+  }
+
+  /* Jar outline pulse while a coin is being dragged */
+  .jar-glow {
+    animation: jar-glow-pulse 1s ease-in-out infinite;
+  }
+
+  /* Background sparkle twinkle */
+  .sparkle-particle {
+    animation: sparkle-twinkle var(--sparkle-dur, 3s) ease-in-out infinite;
+    animation-delay: var(--sparkle-delay, 0s);
+  }
+
+  /* Coin button idle bob */
+  .coin-stack-bob {
+    animation: coin-stack-bob var(--bob-dur, 3s) ease-in-out infinite;
+    animation-delay: var(--bob-delay, 0s);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .coin-drop,
+    .jar-glow,
+    .sparkle-particle,
+    .coin-stack-bob {
+      animation: none;
+    }
+  }
 }
 
-/* Smooth scrolling for content areas */
-.scroll-area {
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.scroll-area::-webkit-scrollbar {
-  display: none;
+@keyframes coin-drop {
+  from { transform: translateY(-150px); opacity: 0; }
+  35% { opacity: 1; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
-/* Hide scrollbar on horizontal scroll areas */
-.scroll-chips {
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.scroll-chips::-webkit-scrollbar {
-  display: none;
-}
-
-/* Subtle idle float for jar coins */
-@keyframes coin-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1.2px); }
-}
-.coin-idle {
-  animation: coin-float var(--dur, 3s) ease-in-out infinite;
-  animation-delay: var(--delay, 0s);
-}
-
-/* Jar glow when drop target is active */
 @keyframes jar-glow-pulse {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.6; }
-}
-.jar-glow {
-  animation: jar-glow-pulse 1s ease-in-out infinite;
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.9; }
 }
 
-/* Background sparkle twinkle */
 @keyframes sparkle-twinkle {
   0%, 100% { opacity: var(--sparkle-min, 0.2); transform: scale(0.8); }
   50% { opacity: var(--sparkle-max, 0.8); transform: scale(1.1); }
 }
-.sparkle-particle {
-  animation: sparkle-twinkle var(--sparkle-dur, 3s) ease-in-out infinite;
-  animation-delay: var(--sparkle-delay, 0s);
-}
 
-/* Denomination button idle bob */
 @keyframes coin-stack-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
-}
-.coin-stack-bob {
-  animation: coin-stack-bob var(--bob-dur, 3s) ease-in-out infinite;
-  animation-delay: var(--bob-delay, 0s);
 }
