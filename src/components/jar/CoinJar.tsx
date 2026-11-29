@@ -25,7 +25,9 @@ const COIN_RADIUS = 11;
 // The actual jar body path — used for both rendering and clipping
 // Mason jar: wide rounded body, slight shoulder narrowing to neck
 const JAR_BODY_PATH = 'M44 78 Q40 78 38 92 L36 218 Q36 248 66 250 L134 250 Q164 248 164 218 L162 92 Q160 78 156 78 Z';
-const JAR_SHOULDER_PATH = 'M44 78 Q44 66 64 60 L136 60 Q156 66 156 78';
+// The neck (the flat top of the shoulder) and the lid above it are sized together:
+// the lid overhangs the opening by 2 units a side, like a screw-on lid.
+const JAR_SHOULDER_PATH = 'M44 78 Q44 66 63 60 L137 60 Q156 66 156 78';
 
 // Coin layout bounds — must be well INSIDE the jar body path
 const COIN_BOUNDS = { left: 48, right: 152, bottom: 238 };
@@ -350,14 +352,14 @@ export default function CoinJar({ points, glowing = false, sad = false }: CoinJa
           {/* ===== JAR MOUTH / RIM ===== */}
           {/* Outer rim — slightly more opaque glass */}
           <path
-            d="M58 58 Q58 50 66 48 L134 48 Q142 50 142 58 Q142 62 134 63 L66 63 Q58 62 58 58 Z"
+            d="M61 58 Q61 50 68 48 L132 48 Q139 50 139 58 Q139 62 132 63 L68 63 Q61 62 61 58 Z"
             fill="rgba(200,180,240,0.28)"
             stroke="rgba(255,255,255,0.35)"
             strokeWidth="1.2"
           />
           {/* Inner rim line (double-line for glass lip thickness) */}
           <path
-            d="M62 55 Q62 52 70 51 L130 51 Q138 52 138 55"
+            d="M65 55 Q65 52 72 51 L128 51 Q135 52 135 55"
             fill="none"
             stroke="rgba(255,255,255,0.25)"
             strokeWidth="0.8"
