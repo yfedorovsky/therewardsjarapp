@@ -7,6 +7,7 @@ A fun, mobile-first reward tracker for families. Kids earn stars by completing t
 ## Features
 
 - **Coin jar** — Tap a coin (or drag it into the jar) to add stars; the jar fills as the balance grows
+- **Sad side** — Swipe the coin tray to flip to sad coins that take stars away (the jar glows red); any other amount can be added or removed too
 - **Tasks** — One tap to mark a task done and pick who did it; tasks can be for everyone or for one kid
 - **Rewards** — See what each kid can afford and how far away the rest are, then redeem
 - **Family** — Every kid's balance plus a shared activity history

@@ -28,9 +28,10 @@ export interface Task {
 
 export interface TaskCompletion {
   id: string;
-  /** A task id, or `MANUAL_TASK_ID` for stars added straight from the Home screen. */
+  /** A task id, or `MANUAL_TASK_ID` for stars added or removed straight from the Home screen. */
   taskId: string;
   kidId: string;
+  /** Negative when stars were taken away by hand. */
   pointsAwarded: number;
   completedAt: number;
   /** Snapshot of the task at award time, so history survives edits and deletes. */

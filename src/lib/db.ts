@@ -33,7 +33,7 @@ class RewardJarDB extends Dexie {
 
 export const db = new RewardJarDB();
 
-/** `taskId` used for stars added straight from the Home screen. */
+/** `taskId` used for stars added or removed straight from the Home screen. */
 export const MANUAL_TASK_ID = 'manual';
 
 export function newId(prefix: string): string {
@@ -132,18 +132,26 @@ export async function awardTask(task: Task, kidId: string): Promise<string> {
   return id;
 }
 
-/** Adds stars that aren't tied to a task and returns the completion id (for undo). */
-export async function addBonusStars(kidId: string, points: number): Promise<string> {
+/**
+ * Adds (positive) or takes away (negative) stars that aren't tied to a task,
+ * and returns the entry id (for undo). Taking stars away is checked against
+ * the balance inside the transaction, so a jar can't be pushed below zero.
+ */
+export async function adjustStars(kidId: string, delta: number): Promise<string> {
   requestPersistence();
-  const id = newId('bonus');
-  await db.taskCompletions.add({
-    id,
-    taskId: MANUAL_TASK_ID,
-    kidId,
-    pointsAwarded: points,
-    completedAt: Date.now(),
+  return db.transaction('rw', db.taskCompletions, db.redemptions, async () => {
+    if (delta < 0 && (await getKidBalance(kidId)) < -delta) throw new InsufficientStarsError();
+
+    const id = newId(delta < 0 ? 'removal' : 'bonus');
+    await db.taskCompletions.add({
+      id,
+      taskId: MANUAL_TASK_ID,
+      kidId,
+      pointsAwarded: delta,
+      completedAt: Date.now(),
+    });
+    return id;
   });
-  return id;
 }
 
 export async function removeCompletions(ids: string[]): Promise<void> {
@@ -277,7 +285,10 @@ export async function getActivity(limit: number, kidId?: string): Promise<Activi
         type: isBonus ? 'bonus' : 'task',
         kidId: c.kidId,
         icon: c.icon ?? task?.icon ?? STAR,
-        title: c.title ?? task?.title ?? (isBonus ? 'Bonus stars' : 'Deleted task'),
+        title:
+          c.title ??
+          task?.title ??
+          (!isBonus ? 'Deleted task' : c.pointsAwarded < 0 ? 'Stars removed' : 'Bonus stars'),
         points: c.pointsAwarded,
         timestamp: c.completedAt,
       });

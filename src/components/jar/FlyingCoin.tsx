@@ -8,6 +8,7 @@ export interface FlyingCoinData {
   startY: number;
   endX: number;
   endY: number;
+  /** Signed: negative for a sad coin taking stars away. */
   value: number;
 }
 
@@ -18,7 +19,7 @@ interface FlyingCoinProps {
 
 const SIZE = 40;
 
-/** Coins arcing from the shelf into the jar. */
+/** Coins arcing from the tray into the jar. */
 export default function FlyingCoin({ coins, onLanded }: FlyingCoinProps) {
   return (
     <div className="pointer-events-none fixed inset-0 z-30" aria-hidden="true">
@@ -28,7 +29,10 @@ export default function FlyingCoin({ coins, onLanded }: FlyingCoinProps) {
         const x1 = coin.endX - SIZE / 2;
         const y1 = coin.endY - SIZE / 2;
         const apexY = Math.min(y0, y1) - 70;
-        const colors = COIN_DENOMINATIONS.find((d) => d.value === coin.value) ?? COIN_DENOMINATIONS[0];
+        const colors =
+          coin.value < 0
+            ? { color: '#F4513B', border: '#B8261C' }
+            : (COIN_DENOMINATIONS.find((d) => d.value === coin.value) ?? COIN_DENOMINATIONS[0]);
 
         return (
           <motion.div
@@ -47,7 +51,8 @@ export default function FlyingCoin({ coins, onLanded }: FlyingCoinProps) {
               textShadow: '0 1px 2px rgba(0,0,0,0.2)',
             }}
           >
-            +{coin.value}
+            {coin.value < 0 ? '\u2212' : '+'}
+            {Math.abs(coin.value)}
           </motion.div>
         );
       })}

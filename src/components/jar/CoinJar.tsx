@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, useAnimate } from 'framer-motion';
-import { hapticHeavy } from '@/lib/haptics';
-import { playCoinDrop } from '@/lib/sounds';
+import { hapticHeavy, hapticMedium } from '@/lib/haptics';
+import { playCoinDrop, playStarsRemoved } from '@/lib/sounds';
 
 // Coin color palette with darker borders and lighter star fills
 const COIN_PALETTE = [
@@ -87,29 +87,37 @@ interface CoinJarProps {
   points: number;
   /** Highlights the jar as a drop target. */
   glowing?: boolean;
+  /** The "sad side": the jar wears a red halo while stars are being taken away. */
+  sad?: boolean;
 }
 
+// The red glow follows the jar body, which sits inside the SVG's box by these margins.
+const BODY_BOX = 'absolute top-[17%] right-[4.5%] bottom-[2.8%] left-[4.5%] rounded-[22%/15%]';
+const RED_GLOW = '0 0 34px 10px rgba(255, 64, 88, 0.85), inset 0 0 34px rgba(255, 64, 88, 0.45)';
+
 /**
- * Mount one instance per kid (key it by kid id): any increase in `points`
- * after mount is treated as "a coin just landed" and celebrated.
+ * Mount one instance per kid (key it by kid id): after mount, any increase in
+ * `points` is celebrated as "a coin just landed" and any decrease is shown as
+ * stars leaving the jar.
  */
-export default function CoinJar({ points, glowing = false }: CoinJarProps) {
+export default function CoinJar({ points, glowing = false, sad = false }: CoinJarProps) {
   const count = coinCountFor(points);
   const coins = useMemo(() => generateCoins(count), [count]);
   const [jarRef, animate] = useAnimate<HTMLDivElement>();
 
   // Derived during render from the previous props: which coins are new (they
   // get the drop-in animation) and how many times stars have been added.
-  const [seen, setSeen] = useState({ points, count, firstNewCoin: count, bursts: 0 });
+  const [seen, setSeen] = useState({ points, count, firstNewCoin: count, bursts: 0, losses: 0 });
   if (seen.points !== points) {
     setSeen({
       points,
       count,
       firstNewCoin: count > seen.count ? seen.count : count,
       bursts: points > seen.points ? seen.bursts + 1 : seen.bursts,
+      losses: points < seen.points ? seen.losses + 1 : seen.losses,
     });
   }
-  const { firstNewCoin, bursts } = seen;
+  const { firstNewCoin, bursts, losses } = seen;
 
   useEffect(() => {
     if (bursts === 0) return;
@@ -122,6 +130,19 @@ export default function CoinJar({ points, glowing = false }: CoinJarProps) {
     );
     return () => jiggle.stop();
   }, [bursts, animate, jarRef]);
+
+  // Stars taken away: the jar shakes its head and flashes red.
+  useEffect(() => {
+    if (losses === 0) return;
+    hapticMedium();
+    playStarsRemoved();
+    const shake = animate(jarRef.current, { x: [0, -7, 7, -5, 5, -2, 0] }, { duration: 0.42, ease: 'easeInOut' });
+    const flash = animate('[data-red-flash]', { opacity: [0, 1, 0] }, { duration: 0.6, ease: 'easeOut' });
+    return () => {
+      shake.stop();
+      flash.stop();
+    };
+  }, [losses, animate, jarRef]);
 
   return (
     <div className="relative">
@@ -150,17 +171,31 @@ export default function CoinJar({ points, glowing = false }: CoinJarProps) {
         </div>
       )}
 
-      <div ref={jarRef}>
+      <div ref={jarRef} className="relative">
+        {/* Red glow layers. Their shadows are painted once; only opacity
+            animates, which the GPU handles without repainting. */}
+        <div
+          aria-hidden="true"
+          className={`${BODY_BOX} pointer-events-none transition-opacity duration-300 ${sad ? 'opacity-70' : 'opacity-0'}`}
+          style={{ boxShadow: RED_GLOW }}
+        />
+        <div
+          aria-hidden="true"
+          data-red-flash
+          className={`${BODY_BOX} pointer-events-none opacity-0`}
+          style={{ boxShadow: RED_GLOW, backgroundColor: 'rgba(255, 64, 88, 0.28)' }}
+        />
         <svg
           viewBox="30 42 140 214"
           role="img"
           aria-label={`Jar holding ${points} stars`}
-          className="block w-auto max-w-[64vw]"
-          // As tall as the screen allows once the rest of the Home screen
-          // (top bar, captions, coin shelf, nav: ~420px) has its space.
+          className="relative block w-auto"
+          // As tall as the screen allows once the rest of the Home screen (top
+          // bar, captions, coin tray, nav: ~472px) has its space, and never
+          // wider than 64% of the screen (97.8vw tall at this aspect ratio).
           style={{
             height:
-              'clamp(120px, calc(100dvh - 420px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 350px)',
+              'clamp(96px, min(calc(100dvh - 472px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 97.8vw), 350px)',
           }}
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
@@ -205,7 +240,7 @@ export default function CoinJar({ points, glowing = false }: CoinJarProps) {
           {glowing && (
             <path
               d={JAR_BODY_PATH}
-              stroke="#FFE699"
+              stroke={sad ? '#FF8FA0' : '#FFE699'}
               strokeWidth="4"
               strokeLinejoin="round"
               className="jar-glow"
@@ -216,8 +251,9 @@ export default function CoinJar({ points, glowing = false }: CoinJarProps) {
           <path
             d={JAR_BODY_PATH}
             fill="url(#jarGlassBody)"
-            stroke="rgba(255,255,255,0.3)"
-            strokeWidth="1.2"
+            stroke={sad ? 'rgba(255,170,182,0.85)' : 'rgba(255,255,255,0.3)'}
+            strokeWidth={sad ? 1.8 : 1.2}
+            className="transition-[stroke] duration-300"
           />
 
           {/* Inner depth overlay */}

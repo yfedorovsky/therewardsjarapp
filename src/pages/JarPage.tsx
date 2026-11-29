@@ -4,7 +4,7 @@ import { Undo2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import TopBar from '@/components/jar/TopBar';
 import CoinJar from '@/components/jar/CoinJar';
-import QuickAddCoins, { type CoinOrigin } from '@/components/jar/QuickAddCoins';
+import QuickAddCoins, { type CoinMode, type CoinOrigin } from '@/components/jar/QuickAddCoins';
 import FlyingCoin, { type FlyingCoinData } from '@/components/jar/FlyingCoin';
 import CustomAmountSheet from '@/components/jar/CustomAmountSheet';
 import BackgroundSparkles from '@/components/jar/BackgroundSparkles';
@@ -12,7 +12,7 @@ import EmptyState from '@/components/shared/EmptyState';
 import Button from '@/components/shared/Button';
 import { useKids } from '@/hooks/useKids';
 import { useToast } from '@/hooks/useToast';
-import { activeRewardsQuery, addBonusStars, removeCompletions } from '@/lib/db';
+import { activeRewardsQuery, adjustStars, InsufficientStarsError, removeCompletions } from '@/lib/db';
 import { hapticLight } from '@/lib/haptics';
 import { playCoinArc, playError } from '@/lib/sounds';
 import { STAR, type PageProps } from '@/lib/constants';
@@ -45,9 +45,10 @@ export default function JarPage({ onNavigate }: PageProps) {
   return <KidJar key={selectedKid.id} kid={selectedKid} onNavigate={onNavigate} />;
 }
 
-/** Stars added in the last few seconds, kept so they can be undone in one tap. */
-interface RecentAdd {
+/** Stars added or removed in the last few seconds, kept so they can be undone in one tap. */
+interface RecentChange {
   ids: string[];
+  /** Net change: negative when more stars were removed than added. */
   total: number;
 }
 
@@ -56,26 +57,45 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
   const { showToast } = useToast();
   const rewards = useLiveQuery(activeRewardsQuery, []);
 
+  // Which side of the coin tray is up. Lives here (per kid, per visit), so the
+  // tray is always back on the star side after switching kid or tab.
+  const [mode, setMode] = useState<CoinMode>('add');
   const [customOpen, setCustomOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [flyingCoins, setFlyingCoins] = useState<FlyingCoinData[]>([]);
-  const [recentAdd, setRecentAdd] = useState<RecentAdd | null>(null);
+  const [recentAdd, setRecentAdd] = useState<RecentChange | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
   const jarRef = useRef<HTMLDivElement>(null);
 
-  // Stars are saved the moment a coin is tapped, but the jar and counter only
-  // show them once the coin lands. While coins are in the air the displayed
-  // balance never moves backwards, whichever of "save finished" and "coin
-  // launched" React hears about first.
+  // The change is saved the moment a coin is tapped, but the jar and counter
+  // only show it once the coin lands. While coins are in the air the displayed
+  // balance may only move in the direction those coins push it, whichever of
+  // "save finished" and "coin launched" React hears about first.
   const [settled, setSettled] = useState(balance);
   const inFlight = flyingCoins.reduce((sum, coin) => sum + coin.value, 0);
-  const displayed = flyingCoins.length > 0 ? Math.max(settled, balance - inFlight) : balance;
+  const landed = balance - inFlight;
+  let displayed = balance;
+  if (flyingCoins.length > 0) {
+    if (flyingCoins.every((coin) => coin.value > 0)) displayed = Math.max(settled, landed);
+    else if (flyingCoins.every((coin) => coin.value < 0)) displayed = Math.min(settled, landed);
+    else displayed = settled;
+  }
   if (displayed !== settled) setSettled(displayed);
 
   useEffect(() => () => window.clearTimeout(undoTimer.current), []);
 
-  const addStars = useCallback(
+  /** Adds stars (positive) or takes them away (negative). */
+  const changeStars = useCallback(
     async (points: number, origin?: CoinOrigin) => {
+      if (points < 0 && balance < -points) {
+        playError();
+        showToast({
+          icon: '\u{1F3FA}',
+          text: balance > 0 ? `${kid.name} only has ${balance} ${STAR}` : `${kid.name}\u2019s jar is empty`,
+        });
+        return;
+      }
+
       const jar = jarRef.current?.getBoundingClientRect();
       if (origin && jar) {
         setFlyingCoins((prev) => [
@@ -93,17 +113,21 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
       }
 
       try {
-        const id = await addBonusStars(kid.id, points);
+        const id = await adjustStars(kid.id, points);
         setRecentAdd((prev) => ({ ids: [...(prev?.ids ?? []), id], total: (prev?.total ?? 0) + points }));
         window.clearTimeout(undoTimer.current);
         undoTimer.current = window.setTimeout(() => setRecentAdd(null), UNDO_WINDOW_MS);
       } catch (error) {
-        console.error('[Reward Jar] Could not add stars:', error);
         playError();
-        showToast({ icon: '⚠️', text: "Couldn't save those stars. Try again." });
+        if (error instanceof InsufficientStarsError) {
+          showToast({ icon: '🏺', text: `${kid.name} doesn’t have that many stars.` });
+        } else {
+          console.error('[Reward Jar] Could not change stars:', error);
+          showToast({ icon: '⚠️', text: "Couldn't save that. Try again." });
+        }
       }
     },
-    [kid.id, showToast],
+    [kid.id, kid.name, balance, showToast],
   );
 
   const undoRecentAdd = async () => {
@@ -139,17 +163,28 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
       <div className="relative z-10 flex flex-1 flex-col items-center justify-evenly gap-3 px-6 pt-1 pb-4">
         <div className="flex flex-col items-center gap-2.5">
           <div ref={jarRef}>
-            <CoinJar points={displayed} glowing={dragging} />
+            <CoinJar points={displayed} glowing={dragging} sad={mode === 'remove'} />
           </div>
           <p className="text-[15px] font-bold text-white/90" style={{ textShadow: '0 1px 4px rgba(0,0,0,0.25)' }}>
             {kid.name}&rsquo;s jar
           </p>
-          <GoalHint rewards={rewards} balance={balance} onOpenRewards={() => onNavigate('rewards')} />
+          <GoalHint rewards={rewards} balance={displayed} onOpenRewards={() => onNavigate('rewards')} />
         </div>
 
         <div className="flex flex-col items-center gap-2">
-          <p className="text-xs font-semibold text-white/70">Tap a coin, or drag it into the jar</p>
-          <QuickAddCoins onAdd={addStars} isOverJar={isOverJar} onDragStateChange={setDragging} />
+          <p className="text-xs font-semibold text-white/75">
+            {mode === 'add'
+              ? 'Tap or drag a coin \u00B7 swipe for sad coins'
+              : 'Sad coins take stars away \u00B7 swipe back'}
+          </p>
+          <QuickAddCoins
+            mode={mode}
+            onModeChange={setMode}
+            balance={balance}
+            onCoin={changeStars}
+            isOverJar={isOverJar}
+            onDragStateChange={setDragging}
+          />
 
           <div className="flex h-10 items-center justify-center gap-2">
             <button
@@ -172,7 +207,8 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
                   className="flex h-10 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-extrabold text-primary-dark shadow-card active:bg-primary-soft"
                 >
                   <Undo2 size={16} strokeWidth={2.5} />
-                  Undo +{recentAdd.total}
+                  Undo {recentAdd.total < 0 ? '−' : '+'}
+                  {Math.abs(recentAdd.total)}
                 </motion.button>
               )}
             </AnimatePresence>
@@ -185,8 +221,10 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
       <CustomAmountSheet
         open={customOpen}
         onClose={() => setCustomOpen(false)}
-        onConfirm={addStars}
+        onConfirm={changeStars}
         kidName={kid.name}
+        balance={balance}
+        initialMode={mode}
       />
     </div>
   );

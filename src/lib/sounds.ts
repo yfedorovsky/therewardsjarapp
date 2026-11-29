@@ -152,6 +152,17 @@ export function playKidSwitch(): void {
   playTone(600, 80, 'sine', 0.25);
 }
 
+/** Low dull "tock" — when tapping a sad coin */
+export function playSadTap(): void {
+  playTone(330, 130, 'triangle', 0.3);
+}
+
+/** Soft falling "bloop" — stars taken out of the jar */
+export function playStarsRemoved(): void {
+  playTone(520, 110, 'sine', 0.25);
+  playTone(390, 160, 'sine', 0.25, 0.09);
+}
+
 /** Gentle low double-tone — not enough stars / something went wrong */
 export function playError(): void {
   playTone(300, 140, 'sine', 0.3);

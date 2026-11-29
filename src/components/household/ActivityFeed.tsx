@@ -63,7 +63,7 @@ export default function ActivityFeed({ kids, kidId }: ActivityFeedProps) {
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: kid?.color ?? 'var(--color-border)' }}
                     />
-                    {kid?.name ?? 'Former kid'} &middot; {item.type === 'redemption' ? 'Redeemed' : 'Earned'}{' '}
+                    {kid?.name ?? 'Former kid'} &middot; {item.type === 'redemption' ? 'Redeemed' : item.points < 0 ? 'Removed' : 'Earned'}{' '}
                     {timeAgo(item.timestamp).toLowerCase()}
                   </p>
                 </div>
