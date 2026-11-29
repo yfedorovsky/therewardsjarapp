@@ -7,14 +7,14 @@ A fun, mobile-first reward tracker for families. Kids earn stars by completing t
 ## Features
 
 - **Coin jar** — Tap a coin (or drag it into the jar) and a handful of stars arcs in, clinking as each one lands; the jar fills as the balance grows
-- **Sad side** — Swipe the coin tray to flip to sad coins that take stars away (the jar glows red); any other amount can be added or removed too
+- **Give / Take away** — A switch on the coin tray (or a sideways swipe) flips to sad coins that take stars away, and the jar glows red; any other amount can be added or removed too
 - **Tasks** — One tap to mark a task done and pick who did it; tasks can be for everyone or for one kid
 - **Rewards** — See what each kid can afford and how far away the rest are, then redeem
 - **Family** — Every kid's balance plus a shared activity history
 - **Undo everywhere** — Stars added by mistake, completed tasks, redemptions and deletions can all be undone, and any history entry can be removed later
 - **Settings** — Manage kids, tasks and rewards; sound and vibration switches; export / restore backups
 - **Offline-first** — All data lives on the device in IndexedDB; no account, no server
-- **PWA** — Install to the home screen for a native-app feel
+- **PWA** — Install to the home screen for a native-app feel; it updates itself when a new version is deployed
 
 ## Tech Stack
 

@@ -288,11 +288,11 @@ export default function CoinJar({ points, glowing = false, sad = false }: CoinJa
           aria-label={`Jar holding ${points} stars`}
           className="relative block w-auto"
           // As tall as the screen allows once the rest of the Home screen (top
-          // bar, captions, coin tray, nav: ~472px) has its space, and never
+          // bar, captions, coin tray, nav: ~488px) has its space, and never
           // wider than 64% of the screen (97.8vw tall at this aspect ratio).
           style={{
             height:
-              'clamp(96px, min(calc(100dvh - 472px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 97.8vw), 350px)',
+              'clamp(96px, min(calc(100dvh - 488px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 97.8vw), 350px)',
           }}
           fill="none"
           xmlns="http://www.w3.org/2000/svg"

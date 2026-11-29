@@ -72,8 +72,8 @@ function CoinStack({ color, border, sad }: { color: string; border: string; sad:
 }
 
 /**
- * The coin tray. Tap a coin or drag it into the jar; swipe the tray sideways
- * to flip between star coins (add) and sad coins (take away).
+ * The coin tray. Tap a coin or drag it into the jar. The Give / Take away
+ * switch flips between star coins and sad coins; so does swiping the tray.
  */
 export default function QuickAddCoins({
   mode,
@@ -199,24 +199,24 @@ export default function QuickAddCoins({
         </motion.div>
       </AnimatePresence>
 
-      {/* Page dots: the iOS cue for "swipe sideways". Also tappable. */}
-      <div className="mt-1 flex justify-center" role="group" aria-label="Coin tray side">
-        {(['add', 'remove'] as const).map((side) => (
-          <button
-            key={side}
-            type="button"
-            aria-pressed={mode === side}
-            aria-label={side === 'add' ? 'Star coins (add stars)' : 'Sad coins (take stars away)'}
-            onClick={() => switchMode(side)}
-            className="flex h-7 w-8 items-center justify-center"
-          >
-            <span
-              className={`h-[7px] w-[7px] rounded-full transition-colors duration-200 ${
-                mode === side ? 'bg-white' : 'bg-white/35'
+      {/* The visible way to change sides; swiping the tray does the same thing. */}
+      <div className="mt-2 mb-1 flex justify-center">
+        <div className="flex rounded-full bg-black/15 p-0.5" role="group" aria-label="Coin tray side">
+          {(['add', 'remove'] as const).map((side) => (
+            <button
+              key={side}
+              type="button"
+              aria-pressed={mode === side}
+              onClick={() => switchMode(side)}
+              className={`flex h-8 items-center gap-1 rounded-full px-3.5 text-[13px] font-extrabold transition-colors duration-200 ${
+                mode !== side ? 'text-white/85' : side === 'add' ? 'bg-white text-primary-dark' : 'bg-white text-danger'
               }`}
-            />
-          </button>
-        ))}
+            >
+              <span aria-hidden="true">{side === 'add' ? '\u2B50' : '\u{1F61F}'}</span>
+              {side === 'add' ? 'Give' : 'Take away'}
+            </button>
+          ))}
+        </div>
       </div>
     </motion.div>
   );

@@ -40,6 +40,10 @@
  * strips the padding/background off every styled button in the app.
  */
 @layer base {
+  :root {
+    color-scheme: only light;
+  }
+
   html, body, #root {
     height: 100%;
     height: 100dvh;

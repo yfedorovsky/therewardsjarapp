@@ -192,9 +192,7 @@ function KidJar({ kid, onNavigate }: PageProps & { kid: Kid }) {
 
         <div className="flex flex-col items-center gap-2">
           <p className="text-xs font-semibold text-white/75">
-            {mode === 'add'
-              ? 'Tap or drag a coin \u00B7 swipe for sad coins'
-              : 'Sad coins take stars away \u00B7 swipe back'}
+            {mode === 'add' ? 'Tap a coin, or drag it into the jar' : 'Tap a sad coin to take stars away'}
           </p>
           <QuickAddCoins
             mode={mode}
